@@ -1,5 +1,4 @@
 /* SPDX-License-Identifier: MPL-2.0
-#include <cstdlib>
  * Copyright (C) 2026 swtdr34mz (U-BOOT) */
 /* A picture of the editor (a PNG), without a window: for checking the panel's drawing. First it right-clicks (and
  * right-drags) every control: no parameter may change (a right click is the host's menu, never a value). Last it
@@ -7,6 +6,7 @@
  *   UbootShot out.png [scale] [program] [display page] [line] */
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include <cstdlib>
 #include <cstring>
 #include "SwtdWelcome.h"
 
@@ -25,7 +25,7 @@ int main(int argc, char **argv)
         proc.prepareToPlay(48000.0, 512);
         juce::AudioBuffer<float> buf(2, 512);
         float peak = 0.0f;
-        if (std::getenv("UBOOT_MUTATE")) { proc.setValue(ub::P_RUN, 1); proc.setValue(ub::P_CORRUPT1, 1000); proc.setValue(ub::P_TEMPO, 900); }
+        if (std::getenv("UBOOT_MUTATE")) { proc.setValue(ub::P_PLAY, 1); proc.setValue(ub::P_TEMPO, 900); proc.setCables({ub::Cable{(int8_t)ub::O_SEQ1, (int8_t)ub::I_CUTOFF}, ub::Cable{(int8_t)ub::O_VCF_EG, (int8_t)ub::I_VCO2_PWM}}); }
         for (int b = 0; b < 200; b++) {
             juce::MidiBuffer m;
             if (b == 2)
@@ -42,15 +42,15 @@ int main(int argc, char **argv)
         proc.getStateInformation(st);
         proc.setStateInformation(st.getData(), (int)st.getSize());
         std::printf("processed: peak %.3f, state %d bytes\n", peak, (int)st.getSize());
-        {   /* the saved state keeps the sequences and the cables: write, read back into a fresh instance, compare */
+        {   /* the saved state keeps the knobs and the cables: write, read back into a fresh instance, compare */
             UbootProcessor q;
             q.setStateInformation(st.getData(), (int)st.getSize());
             auto a = proc.currentProgram(), b = q.currentProgram();
             auto ca = proc.cables(), cb = q.cables();
-            bool same = std::memcmp(&a.seq, &b.seq, sizeof a.seq) == 0 && std::memcmp(&a.buf, &b.buf, sizeof a.buf) == 0;
+            bool same = ca.size() == cb.size();
             for (size_t i = 0; i < ca.size(); i++) same = same && ca[i].out == cb[i].out && ca[i].in == cb[i].in;
             for (int i = 0; i < ub::NPARAM; i++) same = same && a.p[i] == b.p[i];
-            std::printf("state round trip (knobs, sequences, buffer, cables): %s\n", same ? "ok" : "FAIL");
+            std::printf("state round trip (knobs, cables): %s\n", same ? "ok" : "FAIL");
             if (!same) return 1;
         }
     }
@@ -138,6 +138,43 @@ int main(int argc, char **argv)
             std::printf("FAIL: the VOLUME knob does not turn\n");
             return 1;
         }
+    }
+    {   /* a cable pulled with the mouse from SEQ 1's output to the CUTOFF input, then pulled out of it again */
+        UbootPanel *pn = nullptr;
+        for (auto *c : ed->getChildren())
+            if (auto *p = dynamic_cast<UbootPanel *>(c)) pn = p;
+        juce::Component *from = nullptr, *to = nullptr;
+        for (auto &j : pn->jacks) {
+            if (j.out && j.index == ub::O_SEQ1) from = j.c;
+            if (!j.out && j.index == ub::I_CUTOFF) to = j.c;
+        }
+        auto has = [&proc] {
+            for (auto &c : proc.cables())
+                if (c.out == ub::O_SEQ1 && c.in == ub::I_CUTOFF) return true;
+            return false;
+        };
+        auto pull = [](juce::Component *a, juce::Point<float> toPanel, juce::Component *panel) {
+            auto src = juce::Desktop::getInstance().getMainMouseSource();
+            auto left = juce::ModifierKeys(juce::ModifierKeys::leftButtonModifier);
+            auto t = juce::Time::getCurrentTime();
+            auto mid = a->getLocalBounds().getCentre().toFloat();
+            auto end = a->getLocalPoint(panel, toPanel);
+            juce::MouseEvent down(src, mid, left, 0.0f, 0, 0, 0, 0, a, a, t, mid, t, 1, false);
+            juce::MouseEvent half(src, (mid + end) * 0.5f, left, 0.0f, 0, 0, 0, 0, a, a, t, mid, t, 1, true);
+            juce::MouseEvent drag(src, end, left, 0.0f, 0, 0, 0, 0, a, a, t, mid, t, 1, true);
+            a->mouseDown(down);
+            a->mouseDrag(half);
+            a->mouseDrag(drag);
+            a->mouseUp(drag);
+        };
+        if (from == nullptr || to == nullptr) { std::printf("FAIL: jacks not found\n"); return 1; }
+        proc.setCables({});
+        pull(from, to->getBounds().getCentre().toFloat(), pn);
+        bool in = has();
+        pull(to, juce::Point<float>(40.0f, 40.0f), pn);
+        bool out = !has();
+        std::printf("cable dragged SEQ 1 > CUTOFF: %s, pulled out again: %s\n", in ? "ok" : "FAIL", out ? "ok" : "FAIL");
+        if (!in || !out) return 1;
     }
     ed.reset();
     return 0;

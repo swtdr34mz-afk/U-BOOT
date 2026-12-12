@@ -1,11 +1,11 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 swtdr34mz (U-BOOT) */
-/* The editor: the generative synth's panel as it stands on a desk, laid out as on the instrument it is modelled on -
- * the two oscillators and the mixer top left, the wave folder over the filter, BLEND and VOLUME, the sequencers'
- * transport and their sixteen bits below, the envelopes, and the 32-point patch bay down the right, with cables to
- * pull from any output to any input. Forest-black powder coat between walnut cheeks, ivory and khaki fluted knobs that
- * turn as a whole, red and green bit lights. Under it: the name, the program window and keys, SETTINGS, PHONE, ?.
- * 1900 x 880, scaled to the window: drag the corner. */
+/* The editor: the polyrhythmic subharmonic synth's panel as it stands on a desk - the two oscillators with their
+ * subharmonics and wave toggles across the top, the two four-step sequencers below them, the four rhythm
+ * generators with their routing pads, filter and envelopes on the right, and the 32-point patch bay at the far right,
+ * with cables to pull from any output to any input. Black powder coat between walnut cheeks, coral and sage silicone
+ * pads, red lights. Under it: the name, the program window and keys, SETTINGS, PHONE, ?.
+ * 2080 x 860, scaled to the window: drag the corner. */
 #pragma once
 #include "TipsText.h"
 #include "ManualText.h"
@@ -18,7 +18,7 @@
 class UbootPanel : public juce::Component, private juce::Timer
 {
 public:
-    static constexpr int W = 2104, H = 860;
+    static constexpr int W = 2080, H = 860;
     explicit UbootPanel(UbootProcessor &);
     ~UbootPanel() override;
     void paint(juce::Graphics &) override;

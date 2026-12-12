@@ -1,3 +1,7 @@
 # Changes
 
 ## Unreleased
+
+- [major] First version: a polyrhythmic subharmonic synth with two VCOs, four subharmonics, two 4-step sequencers, four rhythm generators, a ladder filter and a 32-point patch bay
+- Patch cables: drag from any output to any input, drag a patched input to pull its cable, right click a jack for its cables
+- Three signature sounds, tooltips and a built-in manual

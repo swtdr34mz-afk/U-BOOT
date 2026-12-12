@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 swtdr34mz (U-BOOT) */
-/* The Moog knob, from KONSEQUENT 73 (src/Art.cpp): a black knurled skirt, a spun-aluminium cap with its concentric
+/* The fluted knob, from KONSEQUENT 73 (src/Art.cpp): a black knurled skirt, a spun-aluminium cap with its concentric
  * grain and the two bright wedges spun metal throws back, its shadow; each one its own wear. Rendered once per size
  * and variant, without its pointer (the white line on the skirt is drawn by the knob as it turns). */
 #include "FlutedKnob.h"
@@ -138,7 +138,7 @@ Image knob(float d, juce::uint32 variant)
     return img;
 }
 
-/* ----------------------------------------------------------------------- the Labyrinth's knobs --- */
+/* ----------------------------------------------------------------------- the panel's knobs --- */
 namespace {
 /* a spun-aluminium cap, rendered once per size and variant (KONSEQUENT 73's cap: grain, the two wedges, chamfer, use) */
 Image spunCap(float dc, juce::uint32 variant)

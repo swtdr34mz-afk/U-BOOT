@@ -11,6 +11,7 @@ static const char *const ONOFF[] = {"Off", "On"};
 static const char *const ROOMS[] = {"Room", "Hall", "Space"};
 static const char *const TONES[] = {"Dark", "Warm", "Bright"};
 static const char *const LOGIC[] = {"OR", "XOR"};
+static const char *const EGM[] = {"Off", "On", "Held"};
 const char *const WAVE_NAME[NWAVE] = {"Saw", "Saw + Square", "Square"};
 const char *const OCT_NAME[NOCT] = {"+-1 Oct", "+-2 Oct", "+-5 Oct"};
 const char *const QUANT_NAME[NQUANT] = {"Off", "12-ET", "8-ET", "12-JI", "8-JI"};
@@ -27,21 +28,21 @@ const char *const IN_NAME[NIN] = {"VCO 1", "VCO 1 SUB", "VCO 1 PWM", "VCA", "VCO
 #define OO(id, nm, def) {id, nm, 0, 1, def, K_ONOFF, ONOFF}
 
 const ParamDef PARAMS[NPARAM] = {
-    KN("vco1_freq", "VCO 1 Freq", 433), CH("vco1_wave", "VCO 1 Wave", NWAVE, W_SAW, WAVE_NAME),
-    NU("sub11_div", "VCO 1 Sub 1 Freq", 2), NU("sub12_div", "VCO 1 Sub 2 Freq", 3),
+    KN("vco1_freq", "VCO 1 Freq", 0), CH("vco1_wave", "VCO 1 Wave", NWAVE, W_SAW, WAVE_NAME),
+    NU("sub11_div", "VCO 1 Sub 1 Freq", dpos(2)), NU("sub12_div", "VCO 1 Sub 2 Freq", dpos(3)),
     KN("vco1_lvl", "VCO 1 Level", 700), KN("sub11_lvl", "VCO 1 Sub 1 Level", 450), KN("sub12_lvl", "VCO 1 Sub 2 Level", 0),
-    KN("vco2_freq", "VCO 2 Freq", 516), CH("vco2_wave", "VCO 2 Wave", NWAVE, W_SQUARE, WAVE_NAME),
-    NU("sub21_div", "VCO 2 Sub 1 Freq", 2), NU("sub22_div", "VCO 2 Sub 2 Freq", 4),
+    KN("vco2_freq", "VCO 2 Freq", 146), CH("vco2_wave", "VCO 2 Wave", NWAVE, W_SQUARE, WAVE_NAME),
+    NU("sub21_div", "VCO 2 Sub 1 Freq", dpos(2)), NU("sub22_div", "VCO 2 Sub 2 Freq", dpos(4)),
     KN("vco2_lvl", "VCO 2 Level", 0), KN("sub21_lvl", "VCO 2 Sub 1 Level", 0), KN("sub22_lvl", "VCO 2 Sub 2 Level", 0),
     OO("a1_osc", "SEQ 1 Assign Osc 1", 1), OO("a1_sub1", "SEQ 1 Assign Sub 1", 0), OO("a1_sub2", "SEQ 1 Assign Sub 2", 0),
     OO("a2_osc", "SEQ 2 Assign Osc 2", 1), OO("a2_sub1", "SEQ 2 Assign Sub 1", 0), OO("a2_sub2", "SEQ 2 Assign Sub 2", 0),
     CH("seq_oct", "Seq Oct", NOCT, OCT_1, OCT_NAME), CH("quant", "Quantize", NQUANT, Q_12ET, QUANT_NAME),
     BI("s1_1", "SEQ 1 Step 1", 0), BI("s1_2", "SEQ 1 Step 2", 0), BI("s1_3", "SEQ 1 Step 3", 0), BI("s1_4", "SEQ 1 Step 4", 0),
     BI("s2_1", "SEQ 2 Step 1", 0), BI("s2_2", "SEQ 2 Step 2", 0), BI("s2_3", "SEQ 2 Step 3", 0), BI("s2_4", "SEQ 2 Step 4", 0),
-    NU("r1", "Rhythm 1", 1), NU("r2", "Rhythm 2", 2), NU("r3", "Rhythm 3", 3), NU("r4", "Rhythm 4", 4),
+    NU("r1", "Rhythm 1", dpos(1)), NU("r2", "Rhythm 2", dpos(2)), NU("r3", "Rhythm 3", dpos(3)), NU("r4", "Rhythm 4", dpos(4)),
     OO("r1_s1", "Rhythm 1 > SEQ 1", 1), OO("r1_s2", "Rhythm 1 > SEQ 2", 0), OO("r2_s1", "Rhythm 2 > SEQ 1", 0), OO("r2_s2", "Rhythm 2 > SEQ 2", 0),
     OO("r3_s1", "Rhythm 3 > SEQ 1", 0), OO("r3_s2", "Rhythm 3 > SEQ 2", 0), OO("r4_s1", "Rhythm 4 > SEQ 1", 0), OO("r4_s2", "Rhythm 4 > SEQ 2", 0),
-    KN("tempo", "Tempo", 560), OO("play", "Play", 0), OO("eg_hold", "EG Hold", 0),
+    KN("tempo", "Tempo", 560), OO("play", "Play", 0), CH("eg", "EG", NEGMODE, EG_ON, EGM),
     KN("cutoff", "Cutoff", 560), KN("res", "Resonance", 200), BI("vcf_eg", "VCF EG Amt", 180),
     KN("vcf_atk", "VCF Attack", 0), KN("vcf_dec", "VCF Decay", 420), KN("vca_atk", "VCA Attack", 0), KN("vca_dec", "VCA Decay", 480),
     KN("volume", "Volume", 700),
@@ -50,10 +51,10 @@ const ParamDef PARAMS[NPARAM] = {
 };
 
 /* the knobs' laws (the engine uses the same) */
-float vcoHz(float x) { return 16.0f * std::pow(2.0f, 7.0f * x); }               /* 16 Hz .. 2 kHz */
+float vcoHz(float x) { return 261.63f * std::pow(2.0f, 4.0f * x); }            /* middle C .. the top C, four octaves */
 float cutoffHz(float x) { return 20.0f * std::pow(1000.0f, x); }
-float attackMs(float x) { return 1.0f * std::pow(5000.0f, x); }                  /* 1 ms .. 5 s */
-float decayMs(float x) { return 8.0f * std::pow(1250.0f, x); }                   /* 8 ms .. 10 s */
+float attackMs(float x) { return 1.0f * std::pow(10000.0f, x); }                 /* 1 ms .. 10 s */
+float decayMs(float x) { return 5.0f * std::pow(2000.0f, x); }                   /* 5 ms .. 10 s */
 float tempoBpm(float x) { return 20.0f * std::pow(30.0f, x); }                   /* 20 .. 600 pulses a minute */
 
 void paramText(int p, int v, char *out, int n)
@@ -64,8 +65,8 @@ void paramText(int p, int v, char *out, int n)
     case K_CHOICE:
     case K_ONOFF: std::snprintf(out, (size_t)n, "%s", d.choice[v < d.lo ? d.lo : v > d.hi ? d.hi : v]); return;
     case K_NUM:
-        if (p >= P_R1 && p <= P_R4) std::snprintf(out, (size_t)n, "/%d", v);
-        else std::snprintf(out, (size_t)n, "1/%d", v);
+        if (p >= P_R1 && p <= P_R4) std::snprintf(out, (size_t)n, "/%d", divOf(v));
+        else std::snprintf(out, (size_t)n, "1/%d", divOf(v));
         return;
     case K_BIPOLAR:
         if (p >= P_S1_1 && p <= P_S2_4) { std::snprintf(out, (size_t)n, "%+.2f", v / 500.0); return; }

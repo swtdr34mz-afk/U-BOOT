@@ -2,9 +2,8 @@
  * Copyright (C) 2026 swtdr34mz (U-BOOT) */
 /* U-BOOT as a plugin (VST3, AU on the Mac, LV2 and CLAP) and a standalone app: the engine (dsp/Engine.h), its
  * parameters for the host (automation, saved with the project), the factory programs and the player's own as the host's
- * programs, MIDI in (notes transpose the quantized sequences or play the VCO, CC 74), the host's tempo and transport
- * (the HOST clock). A program also keeps the two sequences, the BUFFER and the patch cables. The panel's buttons come
- * through a small queue; what the sequencers hold comes back as a snapshot for the panel and the saved state. */
+ * programs, MIDI in (notes play both oscillators, transposing the sequences; CC 74), the host's tempo and transport
+ * (the HOST clock). A program also keeps the patch cables. The panel's keys come through a small queue. */
 #pragma once
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <atomic>
@@ -46,21 +45,19 @@ public:
     int value(int p) const;
     void setValue(int p, int v);
 
-    enum Cmd { C_BUTTON, C_TOGGLE, C_PANIC };
+    enum Cmd { C_BUTTON, C_PANIC };
     void command(Cmd c, int v = 0);
-    void button(ub::Engine::Button b, int seq = 0) { command(C_BUTTON, (int)b * 2 + (seq ? 1 : 0)); }
+    void button(ub::Engine::Button b) { command(C_BUTTON, (int)b); }
 
     /* the patch cables (message thread) */
     std::vector<ub::Cable> cables() const;
     void setCables(const std::vector<ub::Cable> &c);
 
     /* what the engine shows (the panel's lights) */
-    std::atomic<int> playHead[2] = {}, writeHead[2] = {};
-    std::atomic<float> led[6] = {};
+    std::atomic<int> seqStep[2] = {};
+    std::atomic<float> led[8] = {};
     std::atomic<float> jack[ub::NOUT] = {};
     std::atomic<float> meter{0.0f}, midiLed{0.0f};
-    std::atomic<int> lenWant[2] = {{-1}, {-1}};
-    ub::SeqMem seqShown() const;
     juce::MidiKeyboardState keyboardState;
     juce::MidiMessageCollector uiMidi;
     std::atomic<float> uiScale{0.9f};
@@ -102,9 +99,8 @@ private:
     int16_t sent[ub::NPARAM] = {};
     int program = 0;
 
-    mutable juce::SpinLock progLock, seqLock;
+    mutable juce::SpinLock progLock;
     ub::Program pending, live;
-    ub::SeqMem seqSnap, bufSnap;
     std::atomic<bool> pendingSet{false}, cablesSet{false};
     ub::Program editKept;
 

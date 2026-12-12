@@ -94,7 +94,7 @@ struct Ladder {
 struct Eg {
     float lvl = 0.0f;
     bool attack = false;
-    inline void trig() { attack = true; }
+    inline void trig() { attack = true; }          /* (in its attack it runs on: a new trigger does not restart it) */
     inline float tick(float atk, float dec, bool hold)
     {
         if (attack) {
@@ -229,7 +229,9 @@ struct Engine::Impl {
     int count[4] = {0, 0, 0, 0};
     float rFlash[4] = {};
     float edge[8] = {};                       /* clock, rhythm ins 1..4, trigger in, reset in, (spare) */
-    int gateLeft = 0, clkLeft[2] = {0, 0};
+    int trigLeft = 0, clkLeft[2] = {0, 0};
+    bool resetHeld = false, resetIn = false, heldWas = false;
+    float subSaw[2] = {0.0f, 0.0f};          /* (each VCO's SUB 1, its normalled PWM in the middle wave) */
     float period = 22050.0f;                  /* the clock's period in samples (measured) */
     int sinceClock = 0;
     bool playIn = false;
@@ -277,20 +279,22 @@ struct Engine::Impl {
         float v = P(stepParam(s, step[s])) / 500.0f;
         return quantize(v * range(), P(P_QUANT));
     }
-    /* its step as a change of the subharmonic dividers (whole steps) */
+    /* its step as a move of the subharmonic knobs' positions (whole steps; clockwise a smaller divider, higher) */
     int stepDiv(int s) const
     {
         static const float D[NOCT] = {3.0f, 7.0f, 15.0f};
         float v = P(stepParam(s, step[s])) / 500.0f;
         return (int)std::lround(v * D[std::clamp((int)P(P_SEQ_OCT), 0, NOCT - 1)]);
     }
+    /* both envelopes start (not while they are in their attack), and the TRIGGER out sends a 1 ms pulse */
     void fire()
     {
         egF.trig();
         egA.trig();
-        gateLeft = std::max(8, (int)(0.5f * period));
+        trigLeft = std::max(4, (int)(0.001f * srOS));
         wake = true;
     }
+    int egMode() const { return std::clamp((int)P(P_EG), 0, NEGMODE - 1); }
     void advance(int s)
     {
         if (fresh[s]) fresh[s] = false;
@@ -303,13 +307,14 @@ struct Engine::Impl {
         fresh[0] = fresh[1] = true;
         for (int &c : count) c = 0;
     }
-    /* a clock pulse (or a rhythm in's): the rhythms count, the sequencers they clock move, the envelopes fire */
-    void rhythms(const bool pulse[4])
+    /* a clock pulse: the rhythms count (each divider its knob, moved by its RHYTHM in), the sequencers they clock
+       move (not while RESET is held), the envelopes fire (EG on) */
+    void rhythms()
     {
         int hits[2] = {0, 0};
         for (int r = 0; r < 4; r++) {
-            if (!pulse[r]) continue;
-            const int div = std::clamp((int)P(P_R1 + r), 1, 16);
+            const int pos = (int)P(P_R1 + r) + (int)std::lround(1.5f * in(I_R1 + r, 0.0f));
+            const int div = divOf(std::clamp(pos, 1, 16));
             bool f = count[r] % div == 0;
             count[r] = (count[r] + 1) % div;
             if (!f) continue;
@@ -321,10 +326,11 @@ struct Engine::Impl {
         bool any = false;
         for (int s = 0; s < 2; s++)
             if (xr ? (hits[s] & 1) : hits[s] > 0) {
-                advance(s);
+                if (!(resetHeld || resetIn)) advance(s);
+                else clkLeft[s] = std::max(8, (int)(0.005f * srOS));
                 any = true;
             }
-        if (any) fire();
+        if (any && egMode() == EG_ON) fire();
     }
 };
 
@@ -363,6 +369,7 @@ void Engine::setParam(int p, int v)
     bool was = d->running();
     prog.p[p] = (int16_t)v;
     d->k[p].t = (float)v;
+    if (p == P_PLAY) d->playIn = v != 0;             /* (the key overrides what the PLAY in last said) */
     if (!was && d->running()) { d->fresh[0] = d->fresh[1] = true; d->clockPh = 0.999f; }   /* (a start plays step 1 at once) */
     d->wake = true;
 }
@@ -421,13 +428,24 @@ void Engine::button(Button b)
     Impl &D = *d;
     D.wake = true;
     switch (b) {
-    case B_TRIGGER_DOWN: D.trigHeld = true; D.fire(); break;
-    case B_TRIGGER_UP: D.trigHeld = false; break;
-    case B_RESET: D.reset(); break;
-    case B_NEXT:
-        D.advance(0);
-        D.advance(1);
+    /* TRIGGER: with EG on a trigger, with EG off a gate (the envelopes held while it is down), with EG held nothing */
+    case B_TRIGGER_DOWN:
+        if (D.egMode() == EG_HELD) break;
+        D.trigHeld = D.egMode() == EG_OFF;
         D.fire();
+        break;
+    case B_TRIGGER_UP: D.trigHeld = false; break;
+    /* RESET: back to step 1; held, the sequencers stay there (the rhythms still fire the envelopes) */
+    case B_RESET_DOWN: D.reset(); D.resetHeld = true; break;
+    case B_RESET_UP: D.resetHeld = false; break;
+    /* NEXT: one step on by hand; it fires the envelopes only while RESET is held */
+    case B_NEXT:
+        for (int s = 0; s < 2; s++) {
+            D.step[s] = (D.step[s] + 1) & 3;
+            D.fresh[s] = false;
+            D.clkLeft[s] = std::max(8, (int)(0.005f * D.srOS));
+        }
+        if (D.resetHeld || D.resetIn) D.fire();
         break;
     }
 }
@@ -516,40 +534,42 @@ void Engine::render(float *L, float *R, int n)
                 if (D.clockPh >= 1.0f) { D.clockPh -= 1.0f; D.edge[0] = 0.0f; }
                 clk = D.clockPh < 0.5f ? 5.0f : 0.0f;
             }
-            D.o[O_CLOCK] = clk;
             const bool tick = D.rising(0, clk);
             D.sinceClock++;
             if (tick) {
                 if (D.sinceClock > 8) D.period = 0.7f * D.period + 0.3f * (float)D.sinceClock;
                 D.sinceClock = 0;
             }
-            if (D.patched(I_PLAY)) D.playIn = D.in(I_PLAY, 0.0f) > 1.0f;
-            if (D.rising(6, D.in(I_RESET, 0.0f))) D.reset();
-            if (D.running()) {
-                bool pulse[4];
-                bool anyP = false;
-                for (int r = 0; r < 4; r++) {
-                    pulse[r] = D.patched(I_R1 + r) ? D.rising(1 + r, D.in(I_R1 + r, 0.0f)) : tick;
-                    anyP = anyP || pulse[r];
-                }
-                if (anyP) D.rhythms(pulse);
+            /* PLAY in: a rising edge starts, a falling one stops (the key overrides it); RESET in: an edge resets,
+               a held gate holds the sequencers at their step */
+            if (D.patched(I_PLAY)) {
+                const float pv = D.in(I_PLAY, 0.0f);
+                if (pv > 1.0f && D.edge[7] <= 1.0f) { D.playIn = true; D.fresh[0] = D.fresh[1] = true; }
+                if (pv <= 1.0f && D.edge[7] > 1.0f) D.playIn = false;
+                D.edge[7] = pv;
             }
+            if (D.rising(6, D.in(I_RESET, 0.0f))) D.reset();
+            D.resetIn = D.in(I_RESET, 0.0f) > 1.0f;
+            const bool run = D.running();
+            D.o[O_CLOCK] = run ? clk : 0.0f;                 /* (the CLOCK out only while playing) */
+            if (run && tick) D.rhythms();
             for (int r = 0; r < 4; r++) D.rFlash[r] *= flashK;
-            const bool trigIn = D.in(I_TRIGGER, 0.0f) > 1.0f;
             if (D.rising(5, D.in(I_TRIGGER, 0.0f))) D.fire();
             for (int s = 0; s < 2; s++) {
                 D.o[s ? O_SEQ2_CLK : O_SEQ1_CLK] = D.clkLeft[s] > 0 ? 5.0f : 0.0f;
                 if (D.clkLeft[s] > 0) D.clkLeft[s]--;
             }
 
-            /* ---- the envelopes (EG hold: they stay up while a gate is: a step's, a key's, TRIGGER's) */
-            const bool gate = D.gateLeft > 0 || D.trigHeld || D.nHeld > 0 || trigIn;
-            if (D.gateLeft > 0) D.gateLeft--;
-            const bool hold = D.P(P_EG_HOLD) != 0 && gate;
+            /* ---- the envelopes: held open with EG held, by a key held while stopped, by TRIGGER with EG off */
+            const int egm = D.egMode();
+            if (egm == EG_HELD && !D.heldWas) D.fire();
+            D.heldWas = egm == EG_HELD;
+            const bool hold = egm == EG_HELD || (D.nHeld > 0 && !run) || (D.trigHeld && egm == EG_OFF);
             const float egF = D.egF.tick(aF, dF, hold), egA = D.egA.tick(aA, dA, hold);
-            D.o[O_VCF_EG] = egF * 5.0f;
-            D.o[O_VCA_EG] = egA * 5.0f;
-            D.o[O_TRIGGER] = gate ? 5.0f : 0.0f;
+            D.o[O_VCF_EG] = egF * 8.0f;
+            D.o[O_VCA_EG] = egA * 8.0f;
+            D.o[O_TRIGGER] = D.trigLeft > 0 ? 5.0f : 0.0f;
+            if (D.trigLeft > 0) D.trigLeft--;
 
             /* ---- the sequencers' voltages (1 V an octave) */
             float sq[2];
@@ -565,19 +585,28 @@ void Engine::render(float *L, float *R, int n)
                 const int base = v ? P_VCO2_FREQ : P_VCO1_FREQ;
                 const int wave = std::clamp((int)D.P(v ? P_VCO2_WAVE : P_VCO1_WAVE), 0, NWAVE - 1);
                 const int aOsc = v ? P_A2_OSC : P_A1_OSC;
-                float oct = std::log2(vcoHz(K(base))) + D.in(v ? I_VCO2 : I_VCO1, 0.0f) + kb + (D.P(aOsc) ? sq[v] : 0.0f);
-                float f = std::exp2(clampf(oct, 2.0f, 14.3f));
-                float pw = clampf(0.5f + 0.09f * D.in(v ? I_VCO2_PWM : I_VCO1_PWM, 0.0f), 0.06f, 0.94f);
-                float x = D.vco[v].tick(f / sro, wave, pw);
-                const int subCv = (int)std::lround(3.0f * D.in(v ? I_VCO2_SUB : I_VCO1_SUB, 0.0f));
+                /* the FREQ knob: four octaves up from middle C, on the scale's steps when QUANTIZE is on; VCO 1's
+                   in is normalled to VCO 2's */
+                const float vin = v ? D.in(I_VCO2, D.in(I_VCO1, 0.0f)) : D.in(I_VCO1, 0.0f);
+                float oct = std::log2(261.63f) + quantize(4.0f * K(base), D.P(P_QUANT)) + vin + kb + (D.P(aOsc) ? sq[v] : 0.0f);
+                float f = std::exp2(clampf(oct, 2.0f, 13.29f));    /* (up to about 10 kHz) */
+                /* the waves: up square, down saw, middle the VCO a pulse with its SUB 1's saw on its width and the
+                   subs saws; the PWM in (1 % .. 99 %) overrides that */
+                const bool pwmIn = D.patched(v ? I_VCO2_PWM : I_VCO1_PWM);
+                const float pwIn = clampf(0.5f + 0.098f * D.in(v ? I_VCO2_PWM : I_VCO1_PWM, 0.0f), 0.01f, 0.99f);
+                const float pw = pwmIn ? pwIn : wave == W_BOTH ? clampf(0.5f + 0.42f * D.subSaw[v], 0.06f, 0.94f) : 0.5f;
+                const int vw = wave == W_BOTH ? W_SQUARE : wave, sw = wave == W_BOTH ? W_SAW : wave;
+                float x = D.vco[v].tick(f / sro, vw, pw);
+                const int subCv = (int)std::lround(1.5f * D.in(v ? I_VCO2_SUB : I_VCO1_SUB, 0.0f));
                 float lv = K(v ? P_VCO2_LVL : P_VCO1_LVL);
                 mix += x * lv * lv;
                 D.o[v ? O_VCO2 : O_VCO1] = x * 5.0f;
                 for (int s = 0; s < 2; s++) {
                     const int dp = v ? (s ? P_SUB22_DIV : P_SUB21_DIV) : (s ? P_SUB12_DIV : P_SUB11_DIV);
                     const int ap = v ? (s ? P_A2_SUB2 : P_A2_SUB1) : (s ? P_A1_SUB2 : P_A1_SUB1);
-                    int dv = std::clamp((int)D.P(dp) + subCv + (D.P(ap) ? D.stepDiv(v) : 0), 1, 16);
-                    float y = D.sub[v][s].tick(f / (float)dv / sro, wave, pw);
+                    const int dv = divOf(std::clamp((int)D.P(dp) + subCv + (D.P(ap) ? D.stepDiv(v) : 0), 1, 16));
+                    float y = D.sub[v][s].tick(f / (float)dv / sro, sw, pwmIn ? pwIn : 0.5f);
+                    if (s == 0) D.subSaw[v] = 2.0f * D.sub[v][0].ph - 1.0f;
                     float sl = K(v ? (s ? P_SUB22_LVL : P_SUB21_LVL) : (s ? P_SUB12_LVL : P_SUB11_LVL));
                     mix += y * sl * sl;
                     D.o[v ? (s ? O_SUB22 : O_SUB21) : (s ? O_SUB12 : O_SUB11)] = y * 5.0f;
@@ -593,8 +622,8 @@ void Engine::render(float *L, float *R, int n)
             float res = K(P_RES);
             float y = D.vcf.tick(mix * 0.9f, g, 4.3f * res * (0.9f + 0.1f * res));
 
-            /* ---- the amplifier (its envelope, or the VCA in), VOLUME */
-            float tv = D.patched(I_VCA) ? clampf(D.in(I_VCA, 0.0f) * 0.2f, 0.0f, 1.25f) : egA;
+            /* ---- the amplifier (its envelope plus the VCA in), VOLUME */
+            float tv = clampf(egA + D.in(I_VCA, 0.0f) * 0.2f, 0.0f, 1.25f);   /* (the VCA in adds to its envelope) */
             D.vcaSm += (tv - D.vcaSm) * 0.25f;
             float vol = K(P_VOLUME);
             float out = y * D.vcaSm * vol * vol * 1.7f;

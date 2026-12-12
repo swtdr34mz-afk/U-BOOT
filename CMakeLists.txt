@@ -76,7 +76,7 @@ juce_add_binary_data(UbootData SOURCES
 target_sources(Uboot PRIVATE
     swtd-remote/SwtdRemote.cpp src/PluginProcessor.cpp
     src/PluginEditor.cpp
-    src/ui/Look.cpp src/ui/Render.cpp src/ui/FlutedKnob.cpp src/ui/Keys.cpp
+    src/ui/Look.cpp src/ui/Render.cpp src/ui/FlutedKnob.cpp src/ui/Keys.cpp src/ui/Toggle.cpp
     dsp/Engine.cpp
     dsp/Params.cpp
     dsp/Presets.cpp
@@ -113,7 +113,7 @@ clap_juce_extensions_plugin(TARGET Uboot
 option(UBOOT_SNAPSHOT "build UbootShot, the editor's picture" OFF)
 if(UBOOT_SNAPSHOT)
     juce_add_console_app(UbootShot PRODUCT_NAME "UbootShot")
-    target_sources(UbootShot PRIVATE tools/snapshot.cpp swtd-remote/SwtdRemote.cpp src/PluginProcessor.cpp src/PluginEditor.cpp src/ui/Look.cpp src/ui/Render.cpp src/ui/FlutedKnob.cpp src/ui/Keys.cpp
+    target_sources(UbootShot PRIVATE tools/snapshot.cpp swtd-remote/SwtdRemote.cpp src/PluginProcessor.cpp src/PluginEditor.cpp src/ui/Look.cpp src/ui/Render.cpp src/ui/FlutedKnob.cpp src/ui/Keys.cpp src/ui/Toggle.cpp
         dsp/Engine.cpp dsp/Params.cpp dsp/Presets.cpp)
     target_include_directories(UbootShot PRIVATE dsp src swtd-remote)
     target_compile_definitions(UbootShot PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_STANDALONE_APPLICATION=1

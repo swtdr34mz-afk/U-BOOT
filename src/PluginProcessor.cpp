@@ -41,8 +41,6 @@ UbootProcessor::UbootProcessor()
     welcome::firstRun("U-BOOT", winsize::file("U-BOOT").existsAsFile());
     loadUserPrograms();
     live = FACTORY[0];
-    seqSnap = FACTORY[0].seq;
-    bufSnap = FACTORY[0].buf;
     applyProgram(FACTORY[0], true);
     setupRemote();
 }
@@ -62,13 +60,13 @@ static juce::String nameOf(const char *id)
     return id;
 }
 
-/* the phone remote: the knobs that change a patch the most, TRIGGER, RUN, the programs */
+/* the phone remote: the knobs that change a patch the most, TRIGGER, PLAY, the programs */
 void UbootProcessor::setupRemote()
 {
-    for (auto id : {"fold", "bias", "cutoff", "res", "fmode", "blend"}) remote.addParam(id, nameOf(id), "VOICE");
-    for (auto id : {"tempo", "corrupt1", "corrupt2", "range1", "range2", "eg1_dec", "eg2_dec"}) remote.addParam(id, nameOf(id), "SEQ");
-    remote.addAction("trigger", "Trigger", "SEQ", [this] { button(Engine::B_TRIGGER); }, swtd::remote::Kind::pad);
-    remote.addAction("run", "Run / Stop", "SEQ", [this] { setValue(P_RUN, value(P_RUN) ? 0 : 1); }, swtd::remote::Kind::pad);
+    for (auto id : {"cutoff", "res", "vcf_eg", "vcf_dec", "vca_dec", "vco1_freq", "vco2_freq"}) remote.addParam(id, nameOf(id), "VOICE");
+    for (auto id : {"tempo", "s1_1", "s1_2", "s1_3", "s1_4", "s2_1", "s2_2", "s2_3", "s2_4", "r1", "r2", "r3", "r4"}) remote.addParam(id, nameOf(id), "SEQ");
+    remote.addAction("trigger", "Trigger", "SEQ", [this] { button(Engine::B_TRIGGER_DOWN); button(Engine::B_TRIGGER_UP); }, swtd::remote::Kind::pad);
+    remote.addAction("play", "Play / Stop", "SEQ", [this] { setValue(P_PLAY, value(P_PLAY) ? 0 : 1); }, swtd::remote::Kind::pad);
     remote.setPresetHooks([this](int d) {
                               const int n = programCount();
                               if (n > 0)
@@ -106,11 +104,6 @@ void UbootProcessor::applyProgram(const Program &p, bool toHost)
         juce::SpinLock::ScopedLockType lock(progLock);
         pending = p;
         live = p;
-    }
-    {
-        juce::SpinLock::ScopedLockType lock(seqLock);
-        seqSnap = p.seq;
-        bufSnap = p.buf;
     }
     pendingSet.store(true);
     if (toHost)
@@ -162,19 +155,9 @@ Program UbootProcessor::currentProgram() const
     }
     for (int i = 0; i < NPARAM; i++)
         p.p[i] = (int16_t)value(i);
-    {
-        juce::SpinLock::ScopedLockType lock(seqLock);
-        p.seq = seqSnap;
-        p.buf = bufSnap;
-    }
     return p;
 }
 
-ub::SeqMem UbootProcessor::seqShown() const
-{
-    juce::SpinLock::ScopedLockType lock(seqLock);
-    return seqSnap;
-}
 
 std::vector<Cable> UbootProcessor::cables() const
 {
@@ -220,36 +203,12 @@ void UbootProcessor::setCompare(bool on)
 
 juce::File UbootProcessor::programFolder() { return swtd::folder::of("U-BOOT").getChildFile("Programs"); }
 
-static juce::String memText(const SeqMem &m)
-{
-    juce::StringArray s;
-    for (int q = 0; q < 2; q++) {
-        s.add(juce::String(m.bits[q]));
-        s.add(juce::String(m.writeOfs[q]));
-        for (int i = 0; i < 8; i++) s.add(juce::String(m.cv[q][i]));
-    }
-    return s.joinIntoString(" ");
-}
-static void memFrom(const juce::String &t, SeqMem &m)
-{
-    auto s = juce::StringArray::fromTokens(t, " ", "");
-    if (s.size() < 20) return;
-    int k = 0;
-    for (int q = 0; q < 2; q++) {
-        m.bits[q] = (uint8_t)juce::jlimit(0, 255, s[k++].getIntValue());
-        m.writeOfs[q] = (int8_t)juce::jlimit(0, 7, s[k++].getIntValue());
-        for (int i = 0; i < 8; i++) m.cv[q][i] = (int16_t)juce::jlimit(-1000, 1000, s[k++].getIntValue());
-    }
-}
-
 void UbootProcessor::programToXml(const Program &p, juce::XmlElement &x)
 {
     x.setAttribute("name", juce::String(p.name));
     x.setAttribute("version", 1);
     for (int i = 0; i < NPARAM; i++)
         x.setAttribute(PARAMS[i].id, (int)p.p[i]);
-    x.setAttribute("seq", memText(p.seq));
-    x.setAttribute("buffer", memText(p.buf));
     juce::StringArray c;
     for (auto &k : p.cab)
         if (k.out >= 0 && k.in >= 0) c.add(juce::String(OUT_NAME[k.out]) + ">" + IN_NAME[k.in]);
@@ -262,9 +221,6 @@ bool UbootProcessor::programFromXml(const juce::XmlElement &x, Program &p)
     std::snprintf(p.name, NAME_LEN, "%s", x.getStringAttribute("name", "Program").substring(0, NAME_LEN - 1).toRawUTF8());
     for (int i = 0; i < NPARAM; i++)
         p.p[i] = (int16_t)juce::jlimit(PARAMS[i].lo, PARAMS[i].hi, x.getIntAttribute(PARAMS[i].id, PARAMS[i].def));
-    memFrom(x.getStringAttribute("seq"), p.seq);
-    p.buf = p.seq;
-    memFrom(x.getStringAttribute("buffer"), p.buf);
     int n = 0;
     for (auto &c : juce::StringArray::fromTokens(x.getStringAttribute("cables"), "|", "")) {
         int o = -1, i = -1;
@@ -397,8 +353,7 @@ void UbootProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBu
         fifo.prepareToRead(fifo.getNumReady(), s1, n1, s2, n2);
         auto run = [&](const Command &c) {
             switch (c.c) {
-            case C_BUTTON: engine.button((Engine::Button)(c.v >> 1), c.v & 1); break;
-            case C_TOGGLE: engine.toggleBit(c.v); break;
+            case C_BUTTON: engine.button((Engine::Button)c.v); break;
             case C_PANIC: engine.panic(); break;
             default: break;
             }
@@ -433,20 +388,10 @@ void UbootProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBu
         buffer.copyFrom(1, 0, L, n);
 
     for (int s = 0; s < 2; s++) {
-        playHead[s].store(engine.playHead(s), std::memory_order_relaxed);
-        writeHead[s].store(engine.writeHead(s), std::memory_order_relaxed);
-        int lr = engine.lenRequest(s);
-        if (lr > 0) lenWant[s].store(lr);
+        seqStep[s].store(engine.seqStep(s), std::memory_order_relaxed);
     }
-    for (int i = 0; i < 6; i++) led[i].store(engine.led(i), std::memory_order_relaxed);
+    for (int i = 0; i < 8; i++) led[i].store(engine.led(i), std::memory_order_relaxed);
     for (int i = 0; i < NOUT; i++) jack[i].store(engine.jackLevel(i), std::memory_order_relaxed);
-    {
-        juce::SpinLock::ScopedTryLockType lock(seqLock);
-        if (lock.isLocked()) {
-            seqSnap = engine.seqMem();
-            bufSnap = engine.bufMem();
-        }
-    }
     midiLed.store(midiLed.load(std::memory_order_relaxed) * 0.85f, std::memory_order_relaxed);
     meter.store(juce::jmax(buffer.getMagnitude(0, 0, n), meter.load() * 0.8f), std::memory_order_relaxed);
 }

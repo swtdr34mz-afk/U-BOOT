@@ -38,7 +38,7 @@ public:
     void allOff();
     void panic();
     /* the panel's keys */
-    enum Button { B_TRIGGER_DOWN, B_TRIGGER_UP, B_RESET, B_NEXT };
+    enum Button { B_TRIGGER_DOWN, B_TRIGGER_UP, B_RESET_DOWN, B_RESET_UP, B_NEXT };
     void button(Button b);
     /* the host's transport */
     void host(bool playing, double ppq, double bpm);

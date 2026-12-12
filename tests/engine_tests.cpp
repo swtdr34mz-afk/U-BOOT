@@ -77,9 +77,9 @@ static float pitchHz(const std::vector<float> &x, size_t a, size_t b, float lo =
         }
     return 0.0f;
 }
-static int hzKnob(float f) { return (int)std::lround(std::log2(f / 16.0f) / 7.0f * 1000.0f); }
+static int hzKnob(float f) { return (int)std::lround(std::log2(f / 261.63f) / 4.0f * 1000.0f); }
 
-/* a voice that sounds steadily: one source, the filter open, the VCA held by TRIGGER with EG hold */
+/* a voice that sounds steadily: one source, the filter open, the VCA held by TRIGGER (a gate with EG off) */
 static void steady(Engine &e, Program &p)
 {
     programInit(p);
@@ -87,7 +87,7 @@ static void steady(Engine &e, Program &p)
     p.p[P_CUTOFF] = 1000;
     p.p[P_RES] = 0;
     p.p[P_VCF_EG] = 0;
-    p.p[P_EG_HOLD] = 1;
+    p.p[P_EG] = EG_OFF;
     p.p[P_KBD] = 0;
     e.setProgram(p);
     e.setFinish(false);
@@ -95,24 +95,24 @@ static void steady(Engine &e, Program &p)
 
 int main()
 {
-    /* ---- tuning: VCO 1 at 110 Hz, its subharmonic at 1/3 */
+    /* ---- tuning: VCO 1 at 440 Hz (on the 12-ET step), its subharmonic at 1/3 */
     {
         Engine e;
         e.prepare(SR);
         Program p;
         steady(e, p);
-        e.setParam(P_VCO1_FREQ, hzKnob(110.0f));
+        e.setParam(P_VCO1_FREQ, hzKnob(440.0f));
         e.setParam(P_VCO1_LVL, 800);
         e.button(Engine::B_TRIGGER_DOWN);
         auto r = play(e, 24000);
         float f = pitchHz(r.L, 8000, 24000);
-        CHECK(std::fabs(f / 110.0f - 1.0f) < 0.02f, "VCO 1 at 110 Hz plays %.2f Hz", f);
+        CHECK(std::fabs(f / 440.0f - 1.0f) < 0.01f, "VCO 1 at 440 Hz plays %.2f Hz", f);
         e.setParam(P_VCO1_LVL, 0);
         e.setParam(P_SUB11_LVL, 800);
-        e.setParam(P_SUB11_DIV, 3);
+        e.setParam(P_SUB11_DIV, dpos(3));
         r = play(e, 36000);
         f = pitchHz(r.L, 12000, 36000);
-        CHECK(std::fabs(f / (110.0f / 3.0f) - 1.0f) < 0.03f, "SUB 1 at 1/3 plays %.2f Hz (want %.2f)", f, 110.0f / 3.0f);
+        CHECK(std::fabs(f / (440.0f / 3.0f) - 1.0f) < 0.02f, "SUB 1 at 1/3 plays %.2f Hz (want %.2f)", f, 440.0f / 3.0f);
         for (int w = 0; w < NWAVE; w++) {
             e.setParam(P_VCO1_WAVE, w);
             r = play(e, 12000);
@@ -126,8 +126,8 @@ int main()
         Program p;
         programInit(p);
         p.p[P_TEMPO] = 1000;                           /* 600 pulses a minute: a pulse every 0.1 s */
-        p.p[P_R1] = 1; p.p[P_R1_S1] = 1; p.p[P_R1_S2] = 0;
-        p.p[P_R2] = 3; p.p[P_R2_S2] = 1; p.p[P_R2_S1] = 0;
+        p.p[P_R1] = dpos(1); p.p[P_R1_S1] = 1; p.p[P_R1_S2] = 0;
+        p.p[P_R2] = dpos(3); p.p[P_R2_S2] = 1; p.p[P_R2_S1] = 0;
         e.setProgram(p);
         e.setParam(P_PLAY, 1);
         std::vector<int> s1, s2;
@@ -139,16 +139,18 @@ int main()
         }
         CHECK(s1[0] == 0 && s1[1] == 1 && s1[2] == 2 && s1[3] == 3 && s1[4] == 0, "SEQ 1 walks: %d %d %d %d %d", s1[0], s1[1], s1[2], s1[3], s1[4]);
         CHECK(s2[0] == 0 && s2[2] == 0 && s2[3] == 1 && s2[6] == 2, "SEQ 2 every third pulse: %d %d %d %d %d %d %d", s2[0], s2[1], s2[2], s2[3], s2[4], s2[5], s2[6]);
-        e.button(Engine::B_RESET);
+        e.button(Engine::B_RESET_DOWN);
+        e.button(Engine::B_RESET_UP);
         play(e, 100);
         CHECK(e.seqStep(0) == 0 && e.seqStep(1) == 0, "RESET: back to step 1");
         /* XOR: RHYTHM 1 (/1) and RHYTHM 2 (/2) both on SEQ 1 - where they meet, no step */
         e.setParam(P_PLAY, 0);
-        e.setParam(P_R2, 2);
+        e.setParam(P_R2, dpos(2));
         e.setParam(P_R2_S1, 1);
         e.setParam(P_R2_S2, 0);
         e.setParam(P_LOGIC, LG_XOR);
-        e.button(Engine::B_RESET);
+        e.button(Engine::B_RESET_DOWN);
+        e.button(Engine::B_RESET_UP);
         e.setParam(P_PLAY, 1);
         play(e, 2400);
         int moves = 0, last = e.seqStep(0);
@@ -187,7 +189,7 @@ int main()
         e.prepare(SR);
         Program p;
         steady(e, p);
-        p.p[P_VCO1_FREQ] = (int16_t)hzKnob(220.0f);
+        p.p[P_VCO1_FREQ] = (int16_t)hzKnob(440.0f);
         p.p[P_S1_1] = 250;                          /* half of +-1 oct: 6 semitones */
         p.p[P_QUANT] = Q_12ET;
         p.p[P_A1_OSC] = 1;
@@ -196,17 +198,17 @@ int main()
         e.button(Engine::B_TRIGGER_DOWN);
         auto r = play(e, 24000);
         float f = pitchHz(r.L, 8000, 24000);
-        CHECK(std::fabs(f / (220.0f * std::exp2(0.5f)) - 1.0f) < 0.02f, "SEQ 1 on OSC 1: a tritone up (%.1f Hz)", f);
+        CHECK(std::fabs(f / (440.0f * std::exp2(0.5f)) - 1.0f) < 0.02f, "SEQ 1 on OSC 1: a tritone up (%.1f Hz)", f);
         p.p[P_A1_OSC] = 0;
         p.p[P_A1_SUB1] = 1;
         p.p[P_VCO1_LVL] = 0;
         p.p[P_SUB11_LVL] = 800;
-        p.p[P_SUB11_DIV] = 2;                       /* 2 + round(0.5 * 3) = 4 */
+        p.p[P_SUB11_DIV] = dpos(6);                 /* a step half clockwise: 2 positions up, divider 6 -> 4 */
         e.setProgram(p);
         e.button(Engine::B_TRIGGER_DOWN);
         r = play(e, 36000);
         f = pitchHz(r.L, 12000, 36000);
-        CHECK(std::fabs(f / 55.0f - 1.0f) < 0.03f, "SEQ 1 on SUB 1: divider 2 -> 4 (%.1f Hz, want 55)", f);
+        CHECK(std::fabs(f / 110.0f - 1.0f) < 0.02f, "SEQ 1 on SUB 1: divider 6 -> 4 (%.1f Hz, want 110)", f);
     }
     /* ---- the envelopes: the longest VCA decay still sounds a second after the trigger */
     {
@@ -214,7 +216,7 @@ int main()
         e.prepare(SR);
         Program p;
         steady(e, p);
-        p.p[P_EG_HOLD] = 0;
+        p.p[P_EG] = 0;
         p.p[P_VCO1_LVL] = 800;
         p.p[P_VCA_DEC] = 1000;
         p.p[P_VCF_DEC] = 1000;
@@ -230,15 +232,114 @@ int main()
         e.button(Engine::B_TRIGGER_UP);
         r = play(e, (int)SR / 2);
         CHECK(rms(r.L, 12000, 24000) < 1e-4f, "VCA decay at min: silent after 0.25 s");
-        /* the attack: as long as it says (half a second at 0.73) */
+        /* the attack: as long as it says (half a second at 0.675) */
         p.p[P_VCA_DEC] = 800;
-        p.p[P_VCA_ATK] = 730;
+        p.p[P_VCA_ATK] = 675;
         e.setProgram(p);
         e.panic();
         e.button(Engine::B_TRIGGER_DOWN);
         r = play(e, (int)SR);
         float early = rms(r.L, 0, 2400), mid = rms(r.L, 21600, 26400);
         CHECK(mid > early * 3.0f, "VCA attack 0.5 s rises slowly (%.4f -> %.4f)", early, mid);
+    }
+    /* ---- the EG key: ON the steps fire the envelopes, OFF they do not, HELD holds them open */
+    {
+        for (int m = 0; m < NEGMODE; m++) {
+            Engine e;
+            e.prepare(SR);
+            Program p;
+            programInit(p);
+            p.p[P_TEMPO] = 1000;
+            p.p[P_VCA_DEC] = 0;
+            p.p[P_EG] = m;
+            e.setProgram(p);
+            e.setFinish(false);
+            e.setParam(P_PLAY, 1);
+            auto r = play(e, (int)SR);
+            float late = rms(r.L, (size_t)SR / 2, (size_t)SR);
+            if (m == EG_OFF) CHECK(r.peak < 1e-4f, "EG off: the steps fire the envelopes (%.4f)", r.peak);
+            if (m == EG_ON) CHECK(r.peak > 0.02f, "EG on: the steps do not sound (%.4f)", r.peak);
+            if (m == EG_HELD) CHECK(late > 0.02f, "EG held: not held open (%.4f)", late);
+        }
+    }
+    /* ---- RESET held: the sequencers stay at step 1, the rhythms still fire the envelopes; NEXT moves on */
+    {
+        Engine e;
+        e.prepare(SR);
+        Program p;
+        programInit(p);
+        p.p[P_TEMPO] = 1000;
+        p.p[P_VCA_DEC] = 0;
+        e.setProgram(p);
+        e.setFinish(false);
+        e.setParam(P_PLAY, 1);
+        e.button(Engine::B_RESET_DOWN);
+        auto r = play(e, (int)SR / 2);
+        CHECK(e.seqStep(0) == 0 && r.peak > 0.02f, "RESET held: step %d, peak %.3f", e.seqStep(0), r.peak);
+        e.button(Engine::B_NEXT);
+        play(e, (int)SR / 4);
+        CHECK(e.seqStep(0) == 1, "RESET held, NEXT: step %d (want 2nd)", e.seqStep(0) + 1);
+        e.button(Engine::B_RESET_UP);
+        play(e, (int)SR / 2);
+    }
+    /* ---- RHYTHM knob: fully clockwise divides by 1; the RHYTHM in moves its divider */
+    {
+        CHECK(divOf(16) == 1 && divOf(1) == 16, "RHYTHM / SUB knob: clockwise is the divider 1");
+        Engine e;
+        e.prepare(SR);
+        Program p;
+        programInit(p);
+        p.p[P_TEMPO] = 1000;
+        p.p[P_R1] = 9;                               /* divider 8 */
+        e.setProgram(p);
+        e.setParam(P_PLAY, 1);
+        play(e, 2400);
+        int moves = 0, last = e.seqStep(0);
+        for (int k = 0; k < 16; k++) { play(e, 4800); if (e.seqStep(0) != last) moves++; last = e.seqStep(0); }
+        CHECK(moves == 2, "RHYTHM /8: 2 steps in 16 pulses (%d)", moves);
+        p.cab[0] = Cable{O_VCF_EG, I_R1};             /* (an envelope's few volts: the divider smaller) */
+        p.p[P_VCA_DEC] = 1000;
+        p.p[P_VCF_DEC] = 1000;
+        p.p[P_EG] = EG_HELD;
+        e.setProgram(p);
+        e.setParam(P_PLAY, 1);
+        play(e, 2400 + (int)SR / 2);
+        moves = 0; last = e.seqStep(0);
+        for (int k = 0; k < 16; k++) { play(e, 4800); if (e.seqStep(0) != last) moves++; last = e.seqStep(0); }
+        CHECK(moves > 2, "RHYTHM 1 in: the divider follows the voltage (%d steps)", moves);
+    }
+    /* ---- VCO FREQ: four octaves up from middle C; VCO 1's in normalled to VCO 2; the VCA in adds to its EG */
+    {
+        CHECK(std::fabs(vcoHz(0.0f) - 261.63f) < 0.1f && std::fabs(vcoHz(1.0f) - 4186.0f) < 1.0f, "VCO range: %.1f .. %.1f Hz", vcoHz(0.0f), vcoHz(1.0f));
+        Engine e;
+        e.prepare(SR);
+        Program p;
+        steady(e, p);
+        p.p[P_VCO2_FREQ] = (int16_t)hzKnob(440.0f);
+        p.p[P_VCO2_LVL] = 800;
+        p.cab[0] = Cable{O_VCF_EG, I_VCO1};           /* (held open by TRIGGER: 8 V, too far: clamped) */
+        p.p[P_VCF_ATK] = 0;
+        p.p[P_VCF_DEC] = 1000;
+        p.p[P_VCF_EG] = 0;
+        e.setProgram(p);
+        e.button(Engine::B_TRIGGER_DOWN);
+        auto r = play(e, 24000);
+        float f = pitchHz(r.L, 8000, 24000);
+        CHECK(f > 2000.0f, "VCO 1 in reaches VCO 2 (normalled): %.0f Hz", f);
+        Program q;
+        steady(e, q);
+        q.p[P_VCO1_LVL] = 800;
+        q.p[P_EG] = EG_ON;
+        q.cab[0] = Cable{O_SEQ1_CLK, I_VCA};
+        e.panic();
+        e.setProgram(q);
+        r = play(e, (int)SR / 2);
+        CHECK(r.peak < 1e-4f, "VCA in with no voltage opens it (%.4f)", r.peak);
+        q.p[P_PLAY] = 1;
+        q.p[P_EG] = EG_OFF;
+        e.setProgram(q);
+        r = play(e, (int)SR);
+        CHECK(r.peak > 0.02f, "VCA in: the clock's pulses open it (%.4f)", r.peak);
     }
     /* ---- no program sounds by itself, every program plays */
     for (int i = 0; i < NFACTORY; i++) {
@@ -290,23 +391,30 @@ int main()
     {
         const int SRC[NIN] = {O_VCF_EG, O_VCF_EG, O_VCF_EG, O_VCF_EG, O_VCF_EG, O_VCF_EG, O_VCF_EG, O_VCF_EG,
                               O_SEQ1_CLK, O_SEQ1_CLK, O_SUB12, O_SUB12, O_SUB12, O_SUB12, O_SUB12, O_SUB12, -1};
-        Engine e0;
-        e0.prepare(SR);
         Program base = FACTORY[1];
         base.p[P_PLAY] = 1;
-        e0.setProgram(base);
-        e0.setFinish(false);
-        auto r0 = play(e0, (int)SR * 3);
-        for (int in = 0; in < NIN; in++) {
-            if (SRC[in] < 0) continue;
+        auto run = [](const Program &p) {
             Engine e;
             e.prepare(SR);
-            Program p = base;
-            p.cab[0] = Cable{(int8_t)SRC[in], (int8_t)in};
-            if (in == I_VCO1_PWM) p.p[P_VCO1_WAVE] = W_SQUARE;
             e.setProgram(p);
             e.setFinish(false);
-            auto r = play(e, (int)SR * 3);
+            return play(e, (int)SR * 3);
+        };
+        for (int in = 0; in < NIN; in++) {
+            if (SRC[in] < 0) continue;
+            Program p = base;
+            int src = SRC[in];
+            if (in == I_VCO1_PWM) p.p[P_VCO1_WAVE] = W_SQUARE;
+            if (in >= I_R1 && in <= I_R4) {             /* (this rhythm alone on SEQ 1, its knob centred as for a CV in) */
+                for (int r = 0; r < 4; r++) p.p[rhythmRoute(r, 0)] = p.p[rhythmRoute(r, 1)] = 0;
+                p.p[rhythmRoute(in - I_R1, 0)] = 1;
+                p.p[P_R1 + in - I_R1] = 8;
+                p.p[P_EG] = EG_HELD;                    /* (the VCF EG held open: a steady 8 V) */
+                src = O_VCF_EG;
+            }
+            auto r0 = run(p);                           /* (the same program without the cable) */
+            p.cab[0] = Cable{(int8_t)src, (int8_t)in};
+            auto r = run(p);
             double diff = 0.0;
             for (size_t i = 0; i < r.L.size(); i++) diff += std::fabs(r.L[i] - r0.L[i]);
             CHECK(diff / (double)r.L.size() > 1e-4, "input %s does nothing (%.6f)", IN_NAME[in], diff / (double)r.L.size());

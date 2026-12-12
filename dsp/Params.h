@@ -14,6 +14,10 @@ enum SeqOct { OCT_1, OCT_2, OCT_5, NOCT };
 enum Quant { Q_OFF, Q_12ET, Q_8ET, Q_12JI, Q_8JI, NQUANT };
 enum ClockSrc { CK_INT, CK_HOST_4, CK_HOST_8, CK_HOST_16, CK_HOST_32, CK_HOST_8T, CK_HOST_16T, NCLOCK };
 enum Logic { LG_OR, LG_XOR, NLOGIC };
+enum EgMode { EG_OFF, EG_ON, EG_HELD, NEGMODE };   /* the EG key: steps fire the envelopes (ON), not (OFF), or held open (HELD) */
+/* the dividers (SUB FREQ, RHYTHM) are kept as the knob's position 1..16, clockwise the higher: a divider of 1 fully clockwise */
+constexpr int divOf(int pos) { return 17 - pos; }
+constexpr int dpos(int div) { return 17 - div; }
 
 enum Param {
     /* oscillator 1 and its two subharmonics */
@@ -28,7 +32,7 @@ enum Param {
     /* the four rhythm generators: a divider each, and the sequencers they clock */
     P_R1, P_R2, P_R3, P_R4,
     P_R1_S1, P_R1_S2, P_R2_S1, P_R2_S2, P_R3_S1, P_R3_S2, P_R4_S1, P_R4_S2,
-    P_TEMPO, P_PLAY, P_EG_HOLD,
+    P_TEMPO, P_PLAY, P_EG,
     /* filter, amplifier, their envelopes */
     P_CUTOFF, P_RES, P_VCF_EG, P_VCF_ATK, P_VCF_DEC, P_VCA_ATK, P_VCA_DEC, P_VOLUME,
     /* U-BOOT's own */
