@@ -86,7 +86,7 @@ const KnobAt KNOBS[] = {
     {P_RES, 0.6718f, 0.3719f, 0, "RESONANCE", "", "", 1}, {P_VCF_EG, 0.7704f, 0.3719f, 0, "VCF EG AMT", "(-)", "(+)", 1},
     {P_VCF_ATK, 0.6718f, 0.6059f, 0, "VCF ATTACK", "", "", 1}, {P_VCF_DEC, 0.7704f, 0.6059f, 0, "VCF DECAY", "", "", 1},
     {P_VCA_ATK, 0.6718f, 0.8399f, 0, "VCA ATTACK", "", "", 1}, {P_VCA_DEC, 0.7704f, 0.8399f, 0, "VCA DECAY", "", "", 1},
-    {P_SPACE, 0.8226f, 0.9630f, 2, "SPACE", "", "", 6},           /* (U-BOOT's own: the reverb, in the bottom strip) */
+    {P_SPACE, 0.3260f, 0.9630f, 2, "SPACE", "", "", 6},           /* (U-BOOT's own: the reverb, in the bottom strip under the SUB LEVELs) */
 };
 /* the centre column (SEQ OCT, QUANTIZE and their lights), the patch bay */
 constexpr float UC = 0.4422f;
@@ -286,22 +286,24 @@ class WaveToggle : public juce::Component, public Panel::Live
 {
 public:
     WaveToggle(Panel &pn, int param) : panel(pn), p(param) {}
-    static juce::Rectangle<float> boundsAt(float x, float y) { return juce::Rectangle<float>(48, 84).withCentre({x, y}); }
+    static juce::Rectangle<float> boundsAt(float x, float y) { return juce::Rectangle<float>(84, 110).withCentre({x, y}); }
     /* (the lever's position: 0 up, 1 the middle, 2 down) */
     int pos() const { return 2 - juce::jlimit(0, 2, panel.proc.value(p)); }
     void paint(juce::Graphics &g) override
     {
-        auto b = getLocalBounds().toFloat();
-        const auto c = b.getCentre();
-        const auto variant = (juce::uint32)(getX() * 73856093) ^ (juce::uint32)(getY() * 19349663);
-        tgl::toggleMount(g, c, 9.5f, variant);
+        /* the traced toggle of SOLARIUM-23A (src/ui/Toggle.cpp: tg::renderToggle), once per position and scale */
+        const float u = 2.0f;                                   /* (as big as the instrument's, against its labels) */
+        const float S = u * juce::jlimit(1.0f, 8.0f, (float)g.getInternalContext().getPhysicalPixelScaleFactor());
         const int ps = pos();
-        juce::Point<float> tilt = ps == 1 ? juce::Point<float>(0.05f, -0.14f) : juce::Point<float>(0.04f, ps == 0 ? -0.95f : 0.95f);
-        tgl::toggleBat(g, c, tilt, b.getHeight() * 0.38f, variant);
-        /* the room's dimness where it sits */
-        const auto L = lightAt((float)getX() + c.x, (float)getY() + c.y);
-        g.setColour(juce::Colours::black.withAlpha(juce::jlimit(0.0f, 0.6f, L.dark * 0.8f)));
-        g.fillEllipse(juce::Rectangle<float>(30, 30).withCentre(c));
+        if (img.isNull() || imgPos != ps || std::abs(imgS - S) > 0.01f) {
+            const int variant = (int)(((juce::uint32)(getX() * 13) ^ (juce::uint32)(getY() * 7)) % 3u);
+            img = tg::renderToggle(S, ps, 3, variant, juce::Colour(0xff0d0e10));
+            imgPos = ps;
+            imgS = S;
+        }
+        const auto c = getLocalBounds().toFloat().getCentre();
+        g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
+        g.drawImage(img, juce::Rectangle<float>(c.x - 20.0f * u, c.y - 22.0f * u, 40.0f * u, 54.0f * u));
     }
     void poll() override
     {
@@ -322,6 +324,9 @@ public:
 private:
     Panel &panel;
     int shown = -1;
+    juce::Image img;              /* (the rendered toggle, for this position and scale) */
+    int imgPos = -1;
+    float imgS = 0.0f;
 };
 
 /* --------------------------------------------------------------------------- a silicone pad --- */
