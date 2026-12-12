@@ -1,0 +1,128 @@
+/* SPDX-License-Identifier: MPL-2.0
+ * Copyright (C) 2026 swtdr34mz (U-BOOT) */
+/* U-BOOT as a plugin (VST3, AU on the Mac, LV2 and CLAP) and a standalone app: the engine (dsp/Engine.h), its
+ * parameters for the host (automation, saved with the project), the factory programs and the player's own as the host's
+ * programs, MIDI in (notes transpose the quantized sequences or play the VCO, CC 74), the host's tempo and transport
+ * (the HOST clock). A program also keeps the two sequences, the BUFFER and the patch cables. The panel's buttons come
+ * through a small queue; what the sequencers hold comes back as a snapshot for the panel and the saved state. */
+#pragma once
+#include <juce_audio_utils/juce_audio_utils.h>
+#include <atomic>
+#include "Engine.h"
+#include "Presets.h"
+#include "SwtdRemote.h"
+
+class UbootProcessor : public juce::AudioProcessor
+{
+public:
+    UbootProcessor();
+    ~UbootProcessor() override = default;
+
+    void prepareToPlay(double sampleRate, int samplesPerBlock) override;
+    void releaseResources() override {}
+    bool isBusesLayoutSupported(const BusesLayout &layouts) const override;
+    void processBlock(juce::AudioBuffer<float> &, juce::MidiBuffer &) override;
+
+    juce::AudioProcessorEditor *createEditor() override;
+    bool hasEditor() const override { return true; }
+    const juce::String getName() const override { return "U-BOOT"; }
+    bool acceptsMidi() const override { return true; }
+    bool producesMidi() const override { return false; }
+    bool isMidiEffect() const override { return false; }
+    double getTailLengthSeconds() const override { return 6.0; }
+
+    static constexpr int HOST_PROGRAMS = 1024;
+    int getNumPrograms() override { return wrapperType == wrapperType_VST3 ? juce::jmax(HOST_PROGRAMS, programCount()) : programCount(); }
+    int programCount() const { return ub::NFACTORY + (int)userPrograms.size(); }
+    int getCurrentProgram() override { return program; }
+    void setCurrentProgram(int index) override;
+    const juce::String getProgramName(int index) override;
+    void changeProgramName(int, const juce::String &) override {}
+    void getStateInformation(juce::MemoryBlock &destData) override;
+    void setStateInformation(const void *data, int sizeInBytes) override;
+
+    juce::AudioProcessorValueTreeState apvts;
+    juce::RangedAudioParameter *param(int p) const { return params[p]; }
+    int value(int p) const;
+    void setValue(int p, int v);
+
+    enum Cmd { C_BUTTON, C_TOGGLE, C_PANIC };
+    void command(Cmd c, int v = 0);
+    void button(ub::Engine::Button b, int seq = 0) { command(C_BUTTON, (int)b * 2 + (seq ? 1 : 0)); }
+
+    /* the patch cables (message thread) */
+    std::vector<ub::Cable> cables() const;
+    void setCables(const std::vector<ub::Cable> &c);
+
+    /* what the engine shows (the panel's lights) */
+    std::atomic<int> playHead[2] = {}, writeHead[2] = {};
+    std::atomic<float> led[6] = {};
+    std::atomic<float> jack[ub::NOUT] = {};
+    std::atomic<float> meter{0.0f}, midiLed{0.0f};
+    std::atomic<int> lenWant[2] = {{-1}, {-1}};
+    ub::SeqMem seqShown() const;
+    juce::MidiKeyboardState keyboardState;
+    juce::MidiMessageCollector uiMidi;
+    std::atomic<float> uiScale{0.9f};
+    std::atomic<int> uiView{0};
+    std::atomic<bool> uiScaleSet{false};
+
+    juce::String programName() const;
+    void setProgramName(const juce::String &);
+
+    std::vector<ub::Program> userPrograms;
+    std::vector<juce::String> userCategories;
+    std::vector<juce::File> userFiles;
+    static juce::File programFolder();
+    void loadUserPrograms();
+    void rescanUser()
+    {
+        auto cur = getProgramName(program);
+        loadUserPrograms();
+        if (getProgramName(program) != cur)
+            for (int i = programCount(); --i >= 0;)
+                if (getProgramName(i) == cur) {
+                    program = i;
+                    break;
+                }
+        updateHostDisplay(ChangeDetails().withProgramChanged(true));
+    }
+    int writeProgram(const juce::String &name);
+    ub::Program currentProgram() const;
+    bool compare = false;
+    void setCompare(bool on);
+    bool edited() const;
+    void loadSound(const ub::Program &p);
+    static void programToXml(const ub::Program &p, juce::XmlElement &x);
+    static bool programFromXml(const juce::XmlElement &x, ub::Program &p);
+
+private:
+    ub::Engine engine;
+    juce::RangedAudioParameter *params[ub::NPARAM] = {};
+    int16_t sent[ub::NPARAM] = {};
+    int program = 0;
+
+    mutable juce::SpinLock progLock, seqLock;
+    ub::Program pending, live;
+    ub::SeqMem seqSnap, bufSnap;
+    std::atomic<bool> pendingSet{false}, cablesSet{false};
+    ub::Program editKept;
+
+    struct Command {
+        int c, v;
+    };
+    juce::AbstractFifo fifo{256};
+    std::array<Command, 256> cmds;
+
+    void handleMidi(const juce::MidiMessage &m);
+    void applyProgram(const ub::Program &p, bool toHost);
+    const ub::Program &storedProgram() const;
+    static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
+
+public:
+    swtd::remote::Remote remote{"U-BOOT", juce::Colour(0xffd8cfbd), this};
+
+private:
+    void setupRemote();
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(UbootProcessor)
+};
