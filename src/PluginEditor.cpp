@@ -86,7 +86,7 @@ const KnobAt KNOBS[] = {
     {P_RES, 0.6718f, 0.3719f, 0, "RESONANCE", "", "", 1}, {P_VCF_EG, 0.7704f, 0.3719f, 0, "VCF EG AMT", "(-)", "(+)", 1},
     {P_VCF_ATK, 0.6718f, 0.6059f, 0, "VCF ATTACK", "", "", 1}, {P_VCF_DEC, 0.7704f, 0.6059f, 0, "VCF DECAY", "", "", 1},
     {P_VCA_ATK, 0.6718f, 0.8399f, 0, "VCA ATTACK", "", "", 1}, {P_VCA_DEC, 0.7704f, 0.8399f, 0, "VCA DECAY", "", "", 1},
-    {P_SPACE, 0.3260f, 0.9630f, 2, "SPACE", "", "", 6},           /* (U-BOOT's own: the reverb, in the bottom strip under the SUB LEVELs) */
+    {P_SPACE, 0.3367f, 0.9302f, 2, "SPACE", "", "", 6},           /* (U-BOOT's own: the reverb, in the bottom strip under the SUB LEVELs) */
 };
 /* the centre column (SEQ OCT, QUANTIZE and their lights), the patch bay */
 constexpr float UC = 0.4422f;
