@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Fixed: old hover-tip texts could stay on screen over the panel after the tip faded out (Windows, e.g. Studio One) until the window was resized. <!-- no-announce -->
 
 ## 1.0.0
 - First version: a polyrhythmic subharmonic synth with two VCOs, four subharmonics, two 4-step sequencers, four rhythm generators, a ladder filter and a 32-point patch bay
