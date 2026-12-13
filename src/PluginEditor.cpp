@@ -1100,7 +1100,7 @@ void Panel::build()
             jacks.push_back({j, out, idx});
         }
     /* at the bottom, where the maker's logo is: the program's window and keys, SETTINGS, PHONE */
-    const float by = Y(0.963f), wx = 854.0f;
+    const float by = Y(0.963f), wx = 840.0f;
     auto *win = add<Window>(*this);
     win->setBounds((int)wx, (int)by - 23, 300, 46);
     auto *pv = add<TextKey>(juce::String::fromUTF8("\xe2\x97\x80"), [this] { stepProgram(-1); });
@@ -1113,8 +1113,8 @@ void Panel::build()
     auto *sv = add<TextKey>("SAVE", [this] { writeDialog(); });
     sv->setBounds((int)kx + 48, (int)by - 19, 66, 38);
     auto *ek = add<TextKey>("EDIT", [] {});
-    ek->setBounds((int)kx + 122, (int)by - 19, 76, 38);
-    kx += 84.0f;
+    ek->setBounds((int)kx + 122, (int)by - 19, 66, 38);
+    kx += 74.0f;
     auto *st = add<TextKey>("SETTINGS", [] {});
     st->setBounds((int)kx + 122, (int)by - 19, 100, 38);
     st->onClick = [this, st] { settingsMenu(localAreaToGlobal(st->getBounds())); };
