@@ -14,6 +14,7 @@
 #include "ui/Render.h"
 #include "SectionZoom.h"
 #include "SwtdWelcome.h"
+#include "ui/EditView.h"
 
 class UbootPanel : public juce::Component, private juce::Timer
 {
@@ -48,6 +49,11 @@ public:
         repaint();
     }
     juce::Rectangle<float> phoneArea() const { return phoneR; }
+
+    /* the EDIT view over the panel (the keys under it stay); EDIT / PANEL switches */
+    std::unique_ptr<ubui::EditView> edit;
+    void setView(int v);
+    std::function<void()> onView;
 
     /* what the bits show for a moment instead of the sequences: 1 the scale, 2 / 3 SEQ1 / SEQ2's length, 4 saved */
     int overlay = 0;

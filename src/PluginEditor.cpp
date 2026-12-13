@@ -1100,7 +1100,7 @@ void Panel::build()
             jacks.push_back({j, out, idx});
         }
     /* at the bottom, where the maker's logo is: the program's window and keys, SETTINGS, PHONE */
-    const float by = Y(0.963f), wx = 894.0f;
+    const float by = Y(0.963f), wx = 840.0f;
     auto *win = add<Window>(*this);
     win->setBounds((int)wx, (int)by - 23, 300, 46);
     auto *pv = add<TextKey>(juce::String::fromUTF8("\xe2\x97\x80"), [this] { stepProgram(-1); });
@@ -1112,6 +1112,9 @@ void Panel::build()
     nx->tipLabel = "PROGRAM UP";
     auto *sv = add<TextKey>("SAVE", [this] { writeDialog(); });
     sv->setBounds((int)kx + 48, (int)by - 19, 66, 38);
+    auto *ek = add<TextKey>("EDIT", [] {});
+    ek->setBounds((int)kx + 122, (int)by - 19, 66, 38);
+    kx += 74.0f;
     auto *st = add<TextKey>("SETTINGS", [] {});
     st->setBounds((int)kx + 122, (int)by - 19, 100, 38);
     st->onClick = [this, st] { settingsMenu(localAreaToGlobal(st->getBounds())); };
@@ -1119,6 +1122,26 @@ void Panel::build()
     ph->setBounds((int)kx + 230, (int)by - 19, 80, 38);
     ph->onClick = [this, ph] { proc.remote.showPanel(*this, ph->getBounds()); };
     phoneR = ph->getBounds().toFloat();
+    /* EDIT: left of the program's keys */
+    ek->onClick = [this, ek] {
+        setView(proc.uiView.load() == 1 ? 0 : 1);
+        ek->text = proc.uiView.load() == 1 ? "PANEL" : "EDIT";
+        ek->repaint();
+    };
+    edit = std::make_unique<ubui::EditView>(proc);
+    addChildComponent(*edit);
+    edit->setBounds(0, 0, ubui::EditView::W, ubui::EditView::H);
+    if (proc.uiView.load() == 1) {
+        edit->setVisible(true);
+        ek->text = "PANEL";
+    }
+}
+
+void Panel::setView(int v)
+{
+    proc.uiView = v;
+    edit->setVisible(v == 1);
+    if (onView) onView();
 }
 
 /* ----------------------------------------------------------------------------- the picture --- */
@@ -1556,6 +1579,7 @@ void Panel::paint(juce::Graphics &g)
 
 void Panel::paintOverChildren(juce::Graphics &g)
 {
+    if (edit != nullptr && edit->isVisible()) return;   /* (no cables over the EDIT view) */
     auto cab = proc.cables();
     int n = 0;
     for (auto &c : cab)
@@ -1599,7 +1623,11 @@ UbootEditor::UbootEditor(UbootProcessor &p) : AudioProcessorEditor(&p), proc(p),
 {
     addAndMakeVisible(panel);
     panel.setBounds(0, 0, UbootPanel::W, UbootPanel::H);
-    zoom.setSections(swtd::HelpSettings::zoom() ? panel.zoomSections() : std::vector<szoom::Section>());
+    auto sections = [this] {
+        zoom.setSections(swtd::HelpSettings::zoom() && proc.uiView.load() != 1 ? panel.zoomSections() : std::vector<szoom::Section>());
+    };
+    sections();
+    panel.onView = sections;
     const double W = UbootPanel::W, H = UbootPanel::H;
     auto area = juce::Rectangle<int>(0, 0, 1920, 1080);
     if (auto *d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay())
@@ -1620,7 +1648,7 @@ UbootEditor::UbootEditor(UbootProcessor &p) : AudioProcessorEditor(&p), proc(p),
     setSize((int)std::lround(W * s), (int)std::lround(H * s));
     help.withManual(kManual, juce::String::fromUTF8("U-BOOT"));
     help.withZoom();
-    help.onChange = [this] { zoom.setSections(swtd::HelpSettings::zoom() ? panel.zoomSections() : std::vector<szoom::Section>()); };
+    help.onChange = sections;
     addAndMakeVisible(help);
     placeHelp();
     swtd::fitToScreen(*this);

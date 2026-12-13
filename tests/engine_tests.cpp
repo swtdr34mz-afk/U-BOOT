@@ -483,6 +483,56 @@ int main()
         std::printf("10 s playing: %.0f ms (%.1f %% of a core)\n", ms, ms / 100.0);
         CHECK(ms < 2000.0, "too slow: %.0f ms for 10 s", ms);
     }
+    /* ---- the EDIT view's chances: a step at 0 % rests (the sequencer walks, no envelope fires), a rhythm at 0 % never
+       clocks; a step's pitch and a subharmonic's divider as the view shows them */
+    {
+        Engine e;
+        e.prepare(SR);
+        Program p;
+        programInit(p);
+        p.p[P_TEMPO] = 1000;
+        p.p[P_R1] = dpos(1); p.p[P_R1_S1] = 1;
+        p.p[P_VCA_DEC] = 0;                            /* (5 ms: each step a short blip) */
+        p.p[P_VCF_DEC] = 0;
+        for (int k = 0; k < 4; k++) p.p[stepChance(0, k)] = 0;
+        e.setProgram(p);
+        e.setFinish(false);
+        e.setParam(P_PLAY, 1);
+        auto r = play(e, 48000);
+        CHECK(r.finite && r.peak < 0.01f, "every step at 0 %%: silent (%.4f)", r.peak);
+        CHECK(e.ticks() >= 8, "the clock still counts (%lld)", e.ticks());
+        int seen = 0;
+        for (int k = 0; k < 8; k++) { play(e, 4800); seen |= 1 << e.seqStep(0); }
+        CHECK(seen == 15, "resting steps still walk (%x)", seen);
+        for (int k = 0; k < 4; k++) e.setParam(stepChance(0, k), 100);
+        r = play(e, 48000);
+        CHECK(r.peak > 0.05f, "back at 100 %%: it plays (%.4f)", r.peak);
+        e.setParam(P_R1_PR, 0);
+        const int at = e.seqStep(0);
+        play(e, 48000);
+        CHECK(e.seqStep(0) == at, "RHYTHM 1 at 0 %%: SEQ 1 stays (%d -> %d)", at, e.seqStep(0));
+        /* 50 %: roughly half the pulses */
+        e.setParam(P_R1_PR, 50);
+        int moves = 0, last = e.seqStep(0);
+        for (int k = 0; k < 200; k++) { play(e, 4800); if (e.seqStep(0) != last) moves++; last = e.seqStep(0); }
+        CHECK(moves > 60 && moves < 140, "RHYTHM 1 at 50 %%: %d of 200 pulses", moves);
+    }
+    {
+        Program p;
+        programInit(p);
+        p.p[P_VCO1_FREQ] = hzKnob(440.0f);
+        p.p[P_SEQ_OCT] = OCT_1;
+        p.p[P_S1_2] = 500;                             /* +1 octave */
+        p.p[P_A1_OSC] = 1;
+        CHECK(std::fabs(Engine::stepHz(p, 0, -1) / 440.0f - 1.0f) < 0.01f, "view: VCO 1 %.2f Hz", Engine::stepHz(p, 0, -1));
+        CHECK(std::fabs(Engine::stepHz(p, 0, 1) / 880.0f - 1.0f) < 0.01f, "view: step 2 %.2f Hz", Engine::stepHz(p, 0, 1));
+        p.p[P_A1_OSC] = 0;
+        p.p[P_A1_SUB1] = 1;
+        p.p[P_SUB11_DIV] = dpos(8);
+        CHECK(Engine::subDivider(p, 0, 0, 1) == divOf(dpos(8) + 3), "view: step 2 moves SUB 1 to /%d", Engine::subDivider(p, 0, 0, 1));
+        CHECK(Engine::subDivider(p, 0, 1, 1) == divOf(p.p[P_SUB12_DIV]), "view: SUB 2 unassigned stays");
+        for (int i = P_S1_PR1; i <= P_R4_PR; i++) CHECK(p.p[i] == 100, "a chance starts at 100 %%");
+    }
     std::printf(fails ? "%d FAILED\n" : "all passed\n", fails);
     return fails ? 1 : 0;
 }

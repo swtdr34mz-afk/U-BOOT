@@ -392,7 +392,10 @@ void UbootProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBu
 
     for (int s = 0; s < 2; s++) {
         seqStep[s].store(engine.seqStep(s), std::memory_order_relaxed);
+        stepRest[s].store(engine.stepRests(s), std::memory_order_relaxed);
     }
+    ticks.store(engine.ticks(), std::memory_order_relaxed);
+    for (int r = 0; r < 4; r++) rhythmCount[r].store(engine.rhythmCount(r), std::memory_order_relaxed);
     for (int i = 0; i < 8; i++) led[i].store(engine.led(i), std::memory_order_relaxed);
     for (int i = 0; i < NOUT; i++) jack[i].store(engine.jackLevel(i), std::memory_order_relaxed);
     midiLed.store(midiLed.load(std::memory_order_relaxed) * 0.85f, std::memory_order_relaxed);

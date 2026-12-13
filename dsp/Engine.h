@@ -46,6 +46,11 @@ public:
 
     /* the panel's lights */
     int seqStep(int s) const;                /* the step a sequencer stands on (0..3) */
+    bool stepRests(int s) const;             /* that step failed its chance (the envelopes stayed quiet) */
+    long long ticks() const;                 /* clock pulses since the last reset */
+    int rhythmCount(int r) const;            /* where a rhythm's divider stands (it fires at 0) */
+    static float stepHz(const Program &p, int vco, int step);         /* the pitch an oscillator plays on a step (-1: none) */
+    static int subDivider(const Program &p, int vco, int sub, int step);
     float led(int what) const;               /* 0 clock, 1 VCF EG, 2 VCA EG, 3 playing, 4..7 rhythm 1..4 fired */
     float jackLevel(int out) const { return out >= 0 && out < NOUT ? outShow[out] : 0.0f; }
     float meter() const { return meterLvl; }

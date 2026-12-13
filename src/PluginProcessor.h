@@ -58,6 +58,9 @@ public:
 
     /* what the engine shows (the panel's lights) */
     std::atomic<int> seqStep[2] = {};
+    std::atomic<bool> stepRest[2] = {};
+    std::atomic<long long> ticks{0};
+    std::atomic<int> rhythmCount[4] = {};
     std::atomic<float> led[8] = {};
     std::atomic<float> jack[ub::NOUT] = {};
     std::atomic<float> meter{0.0f}, midiLed{0.0f};

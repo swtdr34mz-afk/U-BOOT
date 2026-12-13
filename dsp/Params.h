@@ -37,10 +37,14 @@ enum Param {
     P_CUTOFF, P_RES, P_VCF_EG, P_VCF_ATK, P_VCF_DEC, P_VCA_ATK, P_VCA_DEC, P_VOLUME,
     /* U-BOOT's own */
     P_CLOCK, P_LOGIC, P_KBD, P_SPACE, P_SPACE_ROOM, P_SPACE_TONE,
+    /* the EDIT view's: each step's chance (a step that fails rests: the sequencer moves on, the envelopes stay
+       quiet), each rhythm's chance (a pulse that fails is dropped) */
+    P_S1_PR1, P_S1_PR2, P_S1_PR3, P_S1_PR4, P_S2_PR1, P_S2_PR2, P_S2_PR3, P_S2_PR4,
+    P_R1_PR, P_R2_PR, P_R3_PR, P_R4_PR,
     NPARAM
 };
 
-enum Kind : uint8_t { K_KNOB, K_BIPOLAR, K_CHOICE, K_ONOFF, K_NUM };
+enum Kind : uint8_t { K_KNOB, K_BIPOLAR, K_CHOICE, K_ONOFF, K_NUM, K_PCT };
 
 struct ParamDef {
     const char *id;            /* the host's id (stable: saved projects) */
@@ -66,6 +70,7 @@ float tempoBpm(float x);
 std::string tipName(int p);
 inline int stepParam(int seq, int step) { return (seq ? P_S2_1 : P_S1_1) + step; }
 inline int rhythmRoute(int r, int seq) { return P_R1_S1 + r * 2 + seq; }
+inline int stepChance(int seq, int step) { return (seq ? P_S2_PR1 : P_S1_PR1) + step; }
 
 /* the patch bay: 15 outputs, 17 inputs (the panel's grid, left to right, top to bottom, is in the editor) */
 enum Out { O_VCA, O_VCO1, O_SUB11, O_SUB12, O_VCA_EG, O_VCO2, O_SUB21, O_SUB22, O_VCF_EG,
