@@ -8,12 +8,15 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <atomic>
 #include "Engine.h"
+#include "SwtdMidiLearn.h"
 #include "Presets.h"
 #include "SwtdRemote.h"
 
-class UbootProcessor : public juce::AudioProcessor
+class UbootProcessor : public juce::AudioProcessor, public swtd::MidiLearnHost
 {
 public:
+    swtd::MidiLearn midiLearn;                   /* the plugin's own MIDI learn (saved with the project) */
+    swtd::MidiLearn &getMidiLearn() override { return midiLearn; }
     UbootProcessor();
     ~UbootProcessor() override = default;
 

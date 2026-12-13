@@ -294,6 +294,9 @@ void UbootProcessor::prepareToPlay(double sampleRate, int)
 
 void UbootProcessor::handleMidi(const juce::MidiMessage &m)
 {
+    /* a learned CC comes first (the fixed CCs below skip it); an MPE note's own CCs stay the note's */
+    if (midiLearn.handle(m, *this, false))
+        return;
     if (m.isNoteOn()) {
         engine.noteOn(m.getNoteNumber(), m.getFloatVelocity());
         midiLed.store(1.0f, std::memory_order_relaxed);
@@ -404,6 +407,7 @@ void UbootProcessor::getStateInformation(juce::MemoryBlock &destData)
     state.setProperty("uiScale", (double)uiScale.load(), nullptr);
     state.setProperty("uiScaleSet", uiScaleSet.load(), nullptr);
     state.setProperty("uiView", uiView.load(), nullptr);
+    midiLearn.save(state, *this);
     std::unique_ptr<juce::XmlElement> xml(state.createXml());
     auto *pg = xml->createNewChildElement("UBOOTPROGRAM");
     Program cur = currentProgram();
@@ -431,6 +435,7 @@ void UbootProcessor::setStateInformation(const void *data, int sizeInBytes)
     uiScale = (float)(double)state.getProperty("uiScale", 0.9);
     uiScaleSet = (bool)state.getProperty("uiScaleSet", false);
     uiView = (int)state.getProperty("uiView", 0);
+    midiLearn.load(state, *this);
     apvts.replaceState(state);
     if (hasProg) {
         for (int i = 0; i < NPARAM; i++)
