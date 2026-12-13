@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- HiDPI screens (Cubase on Windows at 150 % or 200 %): the window fits the screen, resize corner included <!-- no-announce -->
 
 ## 1.0.0
 - First version: a polyrhythmic subharmonic synth with two VCOs, four subharmonics, two 4-step sequencers, four rhythm generators, a ladder filter and a 32-point patch bay
