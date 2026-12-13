@@ -227,6 +227,11 @@ struct Engine::Impl {
     int step[2] = {0, 0};
     bool fresh[2] = {true, true};
     int count[4] = {0, 0, 0, 0};
+    long long ticks = 0;                      /* clock pulses since the last reset (the EDIT view's timeline) */
+    bool rest[2] = {false, false};            /* the step a sequencer stands on failed its chance */
+    uint32_t dice = 0x9e3779b9u;
+    float rnd100() { dice ^= dice << 13; dice ^= dice >> 17; dice ^= dice << 5; return (float)(dice >> 8) * (100.0f / 16777216.0f); }
+    bool chance(int p) { const int c = P(p); return c >= 100 || (c > 0 && rnd100() < (float)c); }
     float rFlash[4] = {};
     float edge[8] = {};                       /* clock, rhythm ins 1..4, trigger in, reset in, (spare) */
     int trigLeft = 0, clkLeft[2] = {0, 0};
@@ -299,6 +304,7 @@ struct Engine::Impl {
     {
         if (fresh[s]) fresh[s] = false;
         else step[s] = (step[s] + 1) & 3;
+        rest[s] = !chance(stepChance(s, step[s]));
         clkLeft[s] = std::max(8, (int)(0.005f * srOS));
     }
     void reset()
@@ -306,6 +312,8 @@ struct Engine::Impl {
         step[0] = step[1] = 0;
         fresh[0] = fresh[1] = true;
         for (int &c : count) c = 0;
+        ticks = 0;
+        rest[0] = rest[1] = false;
     }
     /* a clock pulse: the rhythms count (each divider its knob, moved by its RHYTHM in), the sequencers they clock
        move (not while RESET is held), the envelopes fire (EG on) */
@@ -317,18 +325,19 @@ struct Engine::Impl {
             const int div = divOf(std::clamp(pos, 1, 16));
             bool f = count[r] % div == 0;
             count[r] = (count[r] + 1) % div;
-            if (!f) continue;
+            if (!f || !chance(P_R1_PR + r)) continue;
             rFlash[r] = 1.0f;
             for (int s = 0; s < 2; s++)
                 if (P(rhythmRoute(r, s))) hits[s]++;
         }
+        ticks++;
         const bool xr = P(P_LOGIC) == LG_XOR;
         bool any = false;
         for (int s = 0; s < 2; s++)
             if (xr ? (hits[s] & 1) : hits[s] > 0) {
                 if (!(resetHeld || resetIn)) advance(s);
                 else clkLeft[s] = std::max(8, (int)(0.005f * srOS));
-                any = true;
+                if (!rest[s]) any = true;   /* (a resting step: the sequencer moves, the envelopes stay quiet) */
             }
         if (any && egMode() == EG_ON) fire();
     }
@@ -464,6 +473,35 @@ void Engine::host(bool playing, double ppq, double bpm)
 }
 
 int Engine::seqStep(int s) const { return d->step[s ? 1 : 0]; }
+bool Engine::stepRests(int s) const { return d->rest[s ? 1 : 0]; }
+long long Engine::ticks() const { return d->ticks; }
+int Engine::rhythmCount(int r) const { return d->count[r & 3]; }
+
+/* what the EDIT view shows: a step's pitch as the oscillator plays it (no keyboard, no CV), and a subharmonic's divider */
+static float rangeOf(const Program &p)
+{
+    static const float R[NOCT] = {1.0f, 2.0f, 5.0f};
+    return R[std::clamp((int)p.p[P_SEQ_OCT], 0, NOCT - 1)];
+}
+float Engine::stepHz(const Program &p, int v, int step)
+{
+    v = v ? 1 : 0;
+    const int q = p.p[P_QUANT];
+    float oct = std::log2(261.63f) + quantize(4.0f * (float)p.p[v ? P_VCO2_FREQ : P_VCO1_FREQ] * 0.001f, q);
+    if (step >= 0 && p.p[v ? P_A2_OSC : P_A1_OSC]) oct += quantize((float)p.p[stepParam(v, step & 3)] / 500.0f * rangeOf(p), q);
+    return std::exp2(clampf(oct, 2.0f, 13.29f));
+}
+int Engine::subDivider(const Program &p, int v, int s, int step)
+{
+    static const float D[NOCT] = {3.0f, 7.0f, 15.0f};
+    v = v ? 1 : 0;
+    const int dp = v ? (s ? P_SUB22_DIV : P_SUB21_DIV) : (s ? P_SUB12_DIV : P_SUB11_DIV);
+    const int ap = v ? (s ? P_A2_SUB2 : P_A2_SUB1) : (s ? P_A1_SUB2 : P_A1_SUB1);
+    int mv = 0;
+    if (step >= 0 && p.p[ap])
+        mv = (int)std::lround((float)p.p[stepParam(v, step & 3)] / 500.0f * D[std::clamp((int)p.p[P_SEQ_OCT], 0, NOCT - 1)]);
+    return divOf(std::clamp((int)p.p[dp] + mv, 1, 16));
+}
 float Engine::seqVolts(int s) const { return d->o[s ? O_SEQ2 : O_SEQ1]; }
 bool Engine::running() const { return d->running(); }
 float Engine::led(int what) const

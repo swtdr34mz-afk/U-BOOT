@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+- New EDIT view (key under the panel): the four rhythms as lanes over 32 pulses with where both sequencers really step, the step bars with the note each plays, live subharmonic notes and Hz [minor]
+- New: a chance per step (a step that fails rests) and per rhythm (a pulse that fails is dropped), in the EDIT view
 
 ## 1.0.3
 - MIDI Learn in the plugin itself: right click on a control, "MIDI Learn", move a knob on your controller - works in every DAW (Ableton too) and the Standalone; "Forget MIDI" removes it; saved with the project <!-- no-announce -->

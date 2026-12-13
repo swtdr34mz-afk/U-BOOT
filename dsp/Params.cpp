@@ -25,6 +25,7 @@ const char *const IN_NAME[NIN] = {"VCO 1", "VCO 1 SUB", "VCO 1 PWM", "VCA", "VCO
 #define BI(id, nm, def) {id, nm, -500, 500, def, K_BIPOLAR, nullptr}
 #define NU(id, nm, def) {id, nm, 1, 16, def, K_NUM, nullptr}
 #define CH(id, nm, n, def, list) {id, nm, 0, (n) - 1, def, K_CHOICE, list}
+#define PC(id, nm, def) {id, nm, 0, 100, def, K_PCT, nullptr}
 #define OO(id, nm, def) {id, nm, 0, 1, def, K_ONOFF, ONOFF}
 
 const ParamDef PARAMS[NPARAM] = {
@@ -48,6 +49,9 @@ const ParamDef PARAMS[NPARAM] = {
     KN("volume", "Volume", 700),
     CH("clock", "Clock", NCLOCK, CK_INT, CLOCK_NAME), CH("logic", "Rhythm Logic", NLOGIC, LG_OR, LOGIC), OO("kbd", "Keyboard Pitch", 1),
     KN("space", "Space", 0), CH("space_room", "Space Room", 3, 1, ROOMS), CH("space_tone", "Space Tone", 3, 1, TONES),
+    PC("s1_pr1", "SEQ 1 Step 1 Chance", 100), PC("s1_pr2", "SEQ 1 Step 2 Chance", 100), PC("s1_pr3", "SEQ 1 Step 3 Chance", 100), PC("s1_pr4", "SEQ 1 Step 4 Chance", 100),
+    PC("s2_pr1", "SEQ 2 Step 1 Chance", 100), PC("s2_pr2", "SEQ 2 Step 2 Chance", 100), PC("s2_pr3", "SEQ 2 Step 3 Chance", 100), PC("s2_pr4", "SEQ 2 Step 4 Chance", 100),
+    PC("r1_pr", "Rhythm 1 Chance", 100), PC("r2_pr", "Rhythm 2 Chance", 100), PC("r3_pr", "Rhythm 3 Chance", 100), PC("r4_pr", "Rhythm 4 Chance", 100),
 };
 
 /* the knobs' laws (the engine uses the same) */
@@ -68,6 +72,7 @@ void paramText(int p, int v, char *out, int n)
         if (p >= P_R1 && p <= P_R4) std::snprintf(out, (size_t)n, "/%d", divOf(v));
         else std::snprintf(out, (size_t)n, "1/%d", divOf(v));
         return;
+    case K_PCT: std::snprintf(out, (size_t)n, "%d %%", v); return;
     case K_BIPOLAR:
         if (p >= P_S1_1 && p <= P_S2_4) { std::snprintf(out, (size_t)n, "%+.2f", v / 500.0); return; }
         std::snprintf(out, (size_t)n, "%+.1f", v / 50.0);

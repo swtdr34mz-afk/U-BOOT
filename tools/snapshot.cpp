@@ -62,7 +62,7 @@ int main(int argc, char **argv)
         for (auto *k : c->getChildren())
             if (auto *lv = dynamic_cast<UbootPanel::Live *>(k))
                 lv->poll();
-    {
+    if (std::getenv("UBOOT_NOMENU") == nullptr) {   /* (the right clicks open menus: a display needed) */
         auto values = [&proc] {
             std::vector<float> v;
             for (auto *p : proc.getParameters())
@@ -96,6 +96,17 @@ int main(int argc, char **argv)
         std::printf("right clicks on %d controls: %d parameters changed\n", n, changed);
         if (changed)
             return 1;
+    }
+    {   /* the EDIT view's controls: none overlaps another, none leaves the view */
+        auto lay = ubui::EditView::layout();
+        int bad = 0;
+        for (size_t i = 0; i < lay.size(); i++) {
+            if (!juce::Rectangle<float>(0.0f, 0.0f, (float)ubui::EditView::W, (float)ubui::EditView::H).contains(lay[i].first)) { std::printf("EDIT: %s outside\n", lay[i].second.toRawUTF8()); bad++; }
+            for (size_t j = i + 1; j < lay.size(); j++)
+                if (lay[i].first.intersects(lay[j].first)) { std::printf("EDIT: %s overlaps %s\n", lay[i].second.toRawUTF8(), lay[j].second.toRawUTF8()); bad++; }
+        }
+        std::printf("EDIT layout: %d problems\n", bad);
+        if (bad) return 1;
     }
     auto img = ed->createComponentSnapshot(ed->getLocalBounds(), true, scale);
     if (std::getenv("UBOOT_BENCH")) {   /* (the GUI's cost: a whole frame, a knob turned, at this scale) */
