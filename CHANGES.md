@@ -1,7 +1,9 @@
 # Changes
 
 ## Unreleased
-- New EDIT view (key under the panel): the four rhythms as lanes over 32 pulses with where both sequencers really step, the step bars with the note each plays, live subharmonic notes and Hz [minor]
+
+## 1.1.0
+- New EDIT view (key under the panel): the four rhythms as lanes over 32 pulses with where both sequencers really step, the step bars with the note each plays, live subharmonic notes and Hz
 - New: a chance per step (a step that fails rests) and per rhythm (a pulse that fails is dropped), in the EDIT view
 
 ## 1.0.3
