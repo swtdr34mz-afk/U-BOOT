@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Sound: more analogue - the two VCOs drift slowly on their own like real oscillators (they beat gently against each other, their subharmonics follow so every chord stays coherent), the saws are a hair curved like a charging capacitor, the mixer runs hot and a little lopsided (rasp and weight when pushed), the ladder's input rounds off with even harmonics; the Init Patch opens with a little room
+
 ## 1.1.1
 - Fixed: moving a control in the EDIT view could stall the whole plugin for seconds (Linux/Bitwig) - the view now only redraws what changed, the panel under it rests, and a drag sends each value once
 

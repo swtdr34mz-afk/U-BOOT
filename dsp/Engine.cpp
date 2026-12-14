@@ -64,6 +64,9 @@ struct Vco {
         ph += inc;
         if (ph >= 1.0f) ph -= 1.0f;
         float saw = 2.0f * ph - 1.0f - blep(ph, inc);
+        /* the analogue saw: its ramp is a capacitor charging, a hair curved (2nd harmonic, warmth), the reset
+           not quite instant */
+        saw += 0.06f * (0.3333f - saw * saw);
         if (wave == W_SAW) return saw;
         float p2 = ph + (1.0f - pw);
         if (p2 >= 1.0f) p2 -= 1.0f;
@@ -79,6 +82,7 @@ struct Ladder {
     float y[4] = {}, fb = 0.0f;
     inline float tick(float x, float g, float k)
     {
+        x += 0.05f * x * x;                           /* (the input pair a little lopsided: even harmonics) */
         float u = softT(x * (1.0f + 0.45f * k) - k * fb);
         y[0] += g * (u - y[0]);
         y[1] += g * (softT(y[0]) - y[1]);
@@ -219,6 +223,11 @@ struct Engine::Impl {
     float kSm = 0.002f;
 
     Vco vco[2], sub[2][2];
+    /* the analogue drift (as OBERBUERGERMEISTER's): each VCO wanders slowly on its own - the two beat against each
+       other, their subharmonics follow (divided from them, so each chord stays coherent) - in octaves */
+    float drift[2] = {0.0f, 0.0f}, driftTo[2] = {0.0f, 0.0f};
+    int driftLeft[2] = {0, 0};
+    uint32_t driftSeed = 0x9e3779b9u;
     Ladder vcf;
     Eg egF, egA;
     float vcaSm = 0.0f;
@@ -547,6 +556,18 @@ void Engine::render(float *L, float *R, int n)
     const float tempoInc = tempoBpm(D.kn(P_TEMPO)) / 60.0f / sro;
     const float flashK = std::exp(-1.0f / (0.06f * sro));
 
+    /* the drift: a new target every 1.5-4 s, reached over about a second (each VCO +-4 cents) */
+    for (int o = 0; o < 2; o++) {
+        D.driftLeft[o] -= n;
+        if (D.driftLeft[o] <= 0) {
+            D.driftSeed = D.driftSeed * 1664525u + 1013904223u;
+            float r = (float)(D.driftSeed >> 9) / 8388608.0f * 2.0f - 1.0f;
+            D.driftTo[o] = r * 4.0f / 1200.0f;
+            D.driftSeed = D.driftSeed * 1664525u + 1013904223u;
+            D.driftLeft[o] = (int)((1.5f + 2.5f * (float)(D.driftSeed >> 9) / 8388608.0f) * sro * 0.5f);
+        }
+        D.drift[o] += (D.driftTo[o] - D.drift[o]) * (1.0f - std::exp(-(float)n * 2.0f / (1.2f * sro)));
+    }
     for (int i = 0; i < n; i++) {
         float y2[2];
         for (int h = 0; h < 2; h++) {
@@ -626,7 +647,7 @@ void Engine::render(float *L, float *R, int n)
                 /* the FREQ knob: four octaves up from middle C, on the scale's steps when QUANTIZE is on; VCO 1's
                    in is normalled to VCO 2's */
                 const float vin = v ? D.in(I_VCO2, D.in(I_VCO1, 0.0f)) : D.in(I_VCO1, 0.0f);
-                float oct = std::log2(261.63f) + quantize(4.0f * K(base), D.P(P_QUANT)) + vin + kb + (D.P(aOsc) ? sq[v] : 0.0f);
+                float oct = std::log2(261.63f) + quantize(4.0f * K(base), D.P(P_QUANT)) + vin + kb + (D.P(aOsc) ? sq[v] : 0.0f) + D.drift[v];
                 float f = std::exp2(clampf(oct, 2.0f, 13.29f));    /* (up to about 10 kHz) */
                 /* the waves: up square, down saw, middle the VCO a pulse with its SUB 1's saw on its width and the
                    subs saws; the PWM in (1 % .. 99 %) overrides that */
@@ -651,7 +672,7 @@ void Engine::render(float *L, float *R, int n)
                 }
             }
             /* the mixer: six into one, pushed it overdrives the filter's input */
-            mix = 1.3f * softT(mix * 0.62f);
+            mix = 1.3f * softT((mix + 0.05f * mix * mix) * 0.62f);   /* (run hot, a little lopsided: rasp and weight) */
 
             /* ---- the filter */
             float cutOct = std::log2(cutoffHz(K(P_CUTOFF))) + D.k[P_VCF_EG].v * 0.002f * egF * 7.0f + D.in(I_CUTOFF, 0.0f) + D.cc74;
