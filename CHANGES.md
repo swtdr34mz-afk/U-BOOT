@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 1.1.1
 - Fixed: moving a control in the EDIT view could stall the whole plugin for seconds (Linux/Bitwig) - the view now only redraws what changed, the panel under it rests, and a drag sends each value once
 
 ## 1.1.0
