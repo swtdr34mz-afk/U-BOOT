@@ -34,7 +34,7 @@ std::vector<Program> build()
     std::vector<Program> v;
     /* the home base: VCO 1 with its first subharmonic an octave down, RHYTHM 1 clocking SEQ 1 - press PLAY, turn the
        steps */
-    v.push_back(make("Init Patch", {}));
+    v.push_back(make("Init Patch", {{P_SPACE, 160}}));          /* (a little room, so the first note already breathes) */
     /* SIGNATURE 1, the classic: both oscillators and all four subharmonics in a slow minor chord that walks; four
        rhythms (/1, /3, /4, /5) braid the two sequencers into a pattern that comes round only every sixty pulses */
     v.push_back(make("SIG Deep Dive",
