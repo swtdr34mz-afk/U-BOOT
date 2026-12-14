@@ -54,6 +54,7 @@ public:
     std::unique_ptr<ubui::EditView> edit;
     void setView(int v);
     std::function<void()> onView;
+    std::vector<juce::Component::SafePointer<juce::Component>> hiddenForEdit;
 
     /* what the bits show for a moment instead of the sequences: 1 the scale, 2 / 3 SEQ1 / SEQ2's length, 4 saved */
     int overlay = 0;

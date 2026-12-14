@@ -17,18 +17,17 @@ class EditView : public juce::Component, private juce::Timer
 {
 public:
     static constexpr int W = 2080, H = 790;
-    explicit EditView(UbootProcessor &p) : proc(p) { setRepaintsOnMouseActivity(true); }
+    explicit EditView(UbootProcessor &p) : proc(p) { setOpaque(true); }
     void paint(juce::Graphics &) override;
     void mouseDown(const juce::MouseEvent &) override;
     void mouseDrag(const juce::MouseEvent &) override;
-    void mouseUp(const juce::MouseEvent &) override { drag = {}; }
+    void mouseUp(const juce::MouseEvent &) override;
     void mouseDoubleClick(const juce::MouseEvent &) override;
     void mouseWheelMove(const juce::MouseEvent &, const juce::MouseWheelDetails &) override;
-    void mouseMove(const juce::MouseEvent &) override { repaint(); }
     void visibilityChanged() override
     {
-        if (isVisible()) { startTimerHz(20); timerCallback(); }
-        else stopTimer();
+        if (isVisible()) { startTimerHz(30); shownSig = 0; repaint(); }
+        else { stopTimer(); img = {}; }
     }
 
     /* what is where (also for the layout check) */
@@ -41,11 +40,23 @@ public:
     static juce::Rectangle<float> rect(What w, int a = 0, int b = 0);
     /* every control's box and name (the snapshot tool checks that none overlaps another) */
     static std::vector<std::pair<juce::Rectangle<float>, juce::String>> layout();
+    int renders = 0;                         /* (how often the picture was drawn anew: the snapshot tool checks it) */
 
 private:
-    void timerCallback() override { repaint(); }
+    /* the view is drawn into a picture and only drawn again when something it shows changed (checked 30 times a
+       second): a drag, the hover, a step moving - many mouse moves between two checks cost one picture */
+    void timerCallback() override
+    {
+        if (signature() != shownSig) repaint();
+    }
+    uint64_t signature() const;
+    void render(juce::Graphics &);
+    juce::Image img;
+    float imgScale = 0.0f;
+    uint64_t shownSig = 0;
     int paramOf(const Where &w) const;
     void nudge(const Where &w, int by);
+    void dragTo(int p, int v);
     UbootProcessor &proc;
     struct Drag {
         Where w;

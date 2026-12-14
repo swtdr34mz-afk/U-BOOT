@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Fixed: moving a control in the EDIT view could stall the whole plugin for seconds (Linux/Bitwig) - the view now only redraws what changed, the panel under it rests, and a drag sends each value once
 
 ## 1.1.0
 - New EDIT view (key under the panel): the four rhythms as lanes over 32 pulses with where both sequencers really step, the step bars with the note each plays, live subharmonic notes and Hz

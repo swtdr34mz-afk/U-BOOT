@@ -130,7 +130,6 @@ void EditView::nudge(const Where &w, int by)
     int v = proc.value(p) + by;
     if (d.kind == K_CHOICE || d.kind == K_ONOFF) v = d.lo + ((v - d.lo) % (d.hi - d.lo + 1) + (d.hi - d.lo + 1)) % (d.hi - d.lo + 1);
     proc.setValue(p, juce::jlimit(d.lo, d.hi, v));
-    repaint();
 }
 
 void EditView::mouseDown(const juce::MouseEvent &e)
@@ -154,6 +153,7 @@ void EditView::mouseDown(const juce::MouseEvent &e)
         return;
     }
     drag = {w, proc.value(p), e.position.y, true};
+    proc.param(p)->beginChangeGesture();   /* (one gesture for the whole drag, as a knob does) */
     if (w.what == H_STEP) mouseDrag(e);   /* (a click on a bar sets it there) */
 }
 
@@ -168,15 +168,31 @@ void EditView::mouseDrag(const juce::MouseEvent &e)
         auto r = rect(H_STEP, drag.w.a, drag.w.b);
         float t = 1.0f - (e.position.y - r.getY()) / r.getHeight();
         proc.setValue(p, (int)std::lround(juce::jlimit(0.0f, 1.0f, t) * 1000.0f) - 500);
-        repaint();
-        return;
+            return;
     }
     const float dy = drag.y0 - e.position.y;
     const float span = (float)(d.hi - d.lo);
     /* the dividers a step per 14 px, the rest across about 220 px (Shift: a tenth of that) */
     const float per = d.kind == K_NUM ? 1.0f / 14.0f : span / 220.0f * (e.mods.isShiftDown() ? 0.1f : 1.0f);
-    proc.setValue(p, juce::jlimit(d.lo, d.hi, drag.start + (int)std::lround(dy * per)));
-    repaint();
+    dragTo(p, drag.start + (int)std::lround(dy * per));
+}
+
+/* during a drag: only a value that changed goes to the host (a mouse sends many moves for the same value) */
+void EditView::dragTo(int p, int v)
+{
+    v = juce::jlimit(PARAMS[p].lo, PARAMS[p].hi, v);
+    if (v == proc.value(p)) return;
+    auto *q = proc.param(p);
+    q->setValueNotifyingHost(q->convertTo0to1((float)v));
+}
+
+void EditView::mouseUp(const juce::MouseEvent &)
+{
+    if (drag.on) {
+        const int p = paramOf(drag.w);
+        if (p >= 0) proc.param(p)->endChangeGesture();
+    }
+    drag = {};
 }
 
 void EditView::mouseDoubleClick(const juce::MouseEvent &e)
@@ -184,9 +200,8 @@ void EditView::mouseDoubleClick(const juce::MouseEvent &e)
     const auto w = at(e.position);
     const int p = paramOf(w);
     if (p < 0 || PARAMS[p].kind == K_ONOFF || PARAMS[p].kind == K_CHOICE) return;
+    mouseUp(e);   /* (ends the gesture of the second click's drag) */
     proc.setValue(p, PARAMS[p].def);
-    drag = {};
-    repaint();
 }
 
 void EditView::mouseWheelMove(const juce::MouseEvent &e, const juce::MouseWheelDetails &wd)
@@ -199,9 +214,40 @@ void EditView::mouseWheelMove(const juce::MouseEvent &e, const juce::MouseWheelD
     nudge(w, dir * step);
 }
 
+uint64_t EditView::signature() const
+{
+    uint64_t h = 1469598103934665603ull;
+    auto mix = [&h](int64_t v) { h = (h ^ (uint64_t)v) * 1099511628211ull; };
+    for (int i = 0; i < NPARAM; i++) mix(proc.value(i));
+    for (int s = 0; s < 2; s++) { mix(proc.seqStep[s].load()); mix(proc.stepRest[s].load()); }
+    for (int r = 0; r < 4; r++) mix(proc.rhythmCount[r].load());
+    mix(proc.ticks.load());
+    mix(proc.led[3].load() > 0.5f);
+    const Where w = isMouseOver(true) ? at(getMouseXYRelative().toFloat()) : Where{};
+    mix(w.what * 64 + w.a * 8 + w.b);
+    return h | 1;
+}
+
 void EditView::paint(juce::Graphics &g)
 {
-    glass(g, (float)getWidth(), (float)getHeight());
+    const float sc = juce::jlimit(0.25f, 4.0f, g.getInternalContext().getPhysicalPixelScaleFactor());
+    const uint64_t sig = signature();
+    if (!img.isValid() || std::abs(sc - imgScale) > 0.01f || sig != shownSig) {
+        const int iw = juce::jmax(1, (int)std::ceil((float)W * sc)), ih = juce::jmax(1, (int)std::ceil((float)H * sc));
+        if (!img.isValid() || img.getWidth() != iw || img.getHeight() != ih) img = juce::Image(juce::Image::RGB, iw, ih, false);
+        juce::Graphics ig(img);
+        ig.addTransform(juce::AffineTransform::scale(sc));
+        render(ig);
+        renders++;
+        imgScale = sc;
+        shownSig = sig;
+    }
+    g.drawImageTransformed(img, juce::AffineTransform::scale(1.0f / imgScale));
+}
+
+void EditView::render(juce::Graphics &g)
+{
+    glass(g, (float)W, (float)H);
     const Program prog = proc.currentProgram();
     const auto P = [&](int p) { return (int)prog.p[p]; };
     const auto mouse = getMouseXYRelative().toFloat();
