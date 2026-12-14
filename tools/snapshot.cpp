@@ -108,6 +108,35 @@ int main(int argc, char **argv)
         std::printf("EDIT layout: %d problems\n", bad);
         if (bad) return 1;
     }
+    if (proc.uiView.load() == 1) {   /* the EDIT view: drawn anew only when something changed, the panel's parts under it gone */
+        UbootPanel *pan = nullptr;
+        for (auto *c : ed->getChildren())
+            if (auto *pp = dynamic_cast<UbootPanel *>(c)) pan = pp;
+        int bad = 0;
+        if (pan != nullptr && pan->edit != nullptr) {
+            for (auto *c : pan->getChildren())
+                if (c != pan->edit.get() && c->isVisible() && c->getY() < ubui::EditView::H) bad++;
+            (void)ed->createComponentSnapshot(ed->getLocalBounds(), true, 1.0f);
+            const int r0 = pan->edit->renders;
+            (void)ed->createComponentSnapshot(ed->getLocalBounds(), true, 1.0f);
+            (void)ed->createComponentSnapshot(ed->getLocalBounds(), true, 1.0f);
+            if (pan->edit->renders != r0) bad++;
+            proc.setValue(ub::P_R1_PR, proc.value(ub::P_R1_PR) == 100 ? 50 : 100);
+            (void)ed->createComponentSnapshot(ed->getLocalBounds(), true, 1.0f);
+            if (pan->edit->renders != r0 + 1) bad++;
+            proc.setValue(ub::P_R1_PR, 100);
+        } else bad++;
+        std::printf("EDIT repaint: %d problems\n", bad);
+        if (bad) return 1;
+    }
+    if (std::getenv("UBOOT_TIME") != nullptr) {   /* how long a full picture takes (the EDIT view repaints live) */
+        for (int k = 0; k < 4; k++) {
+            if (k == 3) proc.setValue(0, proc.value(0) == 0 ? 1 : 0);   /* (the last one: something changed) */
+            const double t0 = juce::Time::getMillisecondCounterHiRes();
+            auto im = ed->createComponentSnapshot(ed->getLocalBounds(), true, 1.0f);
+            std::printf("paint %.1f ms\n", juce::Time::getMillisecondCounterHiRes() - t0);
+        }
+    }
     auto img = ed->createComponentSnapshot(ed->getLocalBounds(), true, scale);
     if (std::getenv("UBOOT_BENCH")) {   /* (the GUI's cost: a whole frame, a knob turned, at this scale) */
         auto ms = [](auto f, int n) { auto t0 = juce::Time::getMillisecondCounterHiRes(); for (int i = 0; i < n; i++) f(); return (juce::Time::getMillisecondCounterHiRes() - t0) / n; };
