@@ -105,10 +105,11 @@ void UbootProcessor::applyProgram(const Program &p, bool toHost)
         pending = p;
         live = p;
     }
-    pendingSet.store(true);
     if (toHost)
         for (int i = 0; i < NPARAM; i++)
             params[i]->setValueNotifyingHost(params[i]->convertTo0to1((float)p.p[i]));
+    /* (the parameters first, the flag last: no block takes the new program with the old values) */
+    pendingSet.store(true);
 }
 
 const Program &UbootProcessor::storedProgram() const
@@ -326,22 +327,37 @@ void UbootProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBu
 
     if (pendingSet.exchange(false)) {
         Program p;
+        bool got = false;
         {
-            juce::SpinLock::ScopedLockType lock(progLock);
-            p = pending;
+            juce::SpinLock::ScopedTryLockType lock(progLock);   /* (never wait for the message thread here) */
+            if (lock.isLocked()) {
+                p = pending;
+                got = true;
+            }
         }
-        engine.setProgram(p);
-        for (int i = 0; i < NPARAM; i++)
-            sent[i] = p.p[i];
-        cablesSet.store(false);
+        if (!got)
+            pendingSet.store(true);                              /* busy: the next block */
+        else {
+            engine.setProgram(p);
+            for (int i = 0; i < NPARAM; i++)
+                sent[i] = p.p[i];
+            cablesSet.store(false);
+        }
     }
     if (cablesSet.exchange(false)) {
         Cable c[NCABLE];
+        bool got = false;
         {
-            juce::SpinLock::ScopedLockType lock(progLock);
-            std::copy(pending.cab, pending.cab + NCABLE, c);
+            juce::SpinLock::ScopedTryLockType lock(progLock);   /* (never wait for the message thread here) */
+            if (lock.isLocked()) {
+                std::copy(pending.cab, pending.cab + NCABLE, c);
+                got = true;
+            }
         }
-        engine.setCables(c);
+        if (got)
+            engine.setCables(c);
+        else
+            cablesSet.store(true);                              /* busy: the next block */
     }
     for (int i = 0; i < NPARAM; i++) {
         int v = (int)std::lround(params[i]->convertFrom0to1(params[i]->getValue()));
@@ -375,7 +391,6 @@ void UbootProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBu
         }
     engine.host(playing, ppq, bpm);
     uiMidi.removeNextBlockOfMessages(midi, n);
-    keyboardState.processNextMidiBuffer(midi, 0, n, true);
     int done = 0;
     for (const auto meta : midi) {
         int at = juce::jlimit(0, n, meta.samplePosition);
@@ -407,6 +422,7 @@ void UbootProcessor::getStateInformation(juce::MemoryBlock &destData)
 {
     auto state = apvts.copyState();
     state.setProperty("program", program, nullptr);
+    state.setProperty("programName", getProgramName(program), nullptr);   /* (found by name if the list changed) */
     state.setProperty("uiScale", (double)uiScale.load(), nullptr);
     state.setProperty("uiScaleSet", uiScaleSet.load(), nullptr);
     state.setProperty("uiView", uiView.load(), nullptr);
@@ -435,6 +451,17 @@ void UbootProcessor::setStateInformation(const void *data, int sizeInBytes)
     }
     auto state = juce::ValueTree::fromXml(*xml);
     program = juce::jlimit(0, juce::jmax(0, programCount() - 1), (int)state.getProperty("program", 0));
+    if (state.hasProperty("programName")) {   /* (a preset added or removed keeps the right one) */
+        const auto want = state.getProperty("programName").toString();
+        if (getProgramName(program) != want)
+            for (int i = 0; i < programCount(); i++)
+                if (getProgramName(i) == want) {
+                    program = i;
+                    break;
+                }
+    }
+    state.removeProperty("programName", nullptr);
+    program = juce::jlimit(0, juce::jmax(0, programCount() - 1), program);   /* (never past the list: COMPARE reads it) */
     uiScale = (float)(double)state.getProperty("uiScale", 0.9);
     uiScaleSet = (bool)state.getProperty("uiScaleSet", false);
     uiView = (int)state.getProperty("uiView", 0);
