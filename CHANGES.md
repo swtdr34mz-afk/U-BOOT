@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Fix: presets you moved or deleted (e.g. the Legacy folder) no longer come back on the next start or update. <!-- no-announce -->
 
 ## 1.1.2
 - Sound: more analogue - the two VCOs drift slowly on their own like real oscillators (they beat gently against each other, their subharmonics follow so every chord stays coherent), the saws are a hair curved like a charging capacitor, the mixer runs hot and a little lopsided (rasp and weight when pushed), the ladder's input rounds off with even harmonics; the Init Patch opens with a little room
