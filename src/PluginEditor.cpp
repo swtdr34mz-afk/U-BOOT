@@ -1705,7 +1705,10 @@ UbootEditor::~UbootEditor()
 void UbootEditor::placeHelp()
 {
     /* (under the panel, right of PHONE) */
-    help.placeBesidePhone(panel.phoneArea(), (float)UbootPanel::W, (float)UbootPanel::H);
+    {   /* ? + Ko-fi centred between the screw beside PHONE and the logo, level with PHONE */
+        auto ph = panel.phoneArea();
+        help.place(0.8017f, ph.getCentreY() / (float)UbootPanel::H, ph.getHeight() / (float)UbootPanel::W);
+    }
 }
 
 void UbootEditor::resized()
