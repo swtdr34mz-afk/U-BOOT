@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Windows: the plugin no longer needs the Visual C++ runtime installed – fixes U-BOOT not showing up in some DAWs (e.g. Ableton Live on Windows 10).
 
 ## 1.1.6
 - Look: the Ko-fi cup has a rim now. <!-- no-announce -->
