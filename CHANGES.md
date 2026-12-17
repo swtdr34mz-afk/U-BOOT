@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 1.2
 - Windows: the plugin no longer needs the Visual C++ runtime installed – fixes U-BOOT not showing up in some DAWs (e.g. Ableton Live on Windows 10).
 
 ## 1.1.6
