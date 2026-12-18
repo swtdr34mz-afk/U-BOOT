@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Fix: the window opens again at once - the drawn panel stays ready while the plugin is loaded instead of being drawn anew every time <!-- no-announce -->
 
 ## 1.2
 - Windows: the plugin no longer needs the Visual C++ runtime installed – fixes U-BOOT not showing up in some DAWs (e.g. Ableton Live on Windows 10).
