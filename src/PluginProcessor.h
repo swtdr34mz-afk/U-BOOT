@@ -5,6 +5,7 @@
  * programs, MIDI in (notes play both oscillators, transposing the sequences; CC 74), the host's tempo and transport
  * (the HOST clock). A program also keeps the patch cables. The panel's keys come through a small queue. */
 #pragma once
+#include <memory>
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <atomic>
 #include "Engine.h"
@@ -14,6 +15,9 @@
 
 class UbootProcessor : public juce::AudioProcessor, public swtd::MidiLearnHost
 {
+public:
+    std::shared_ptr<void> uiKeep;   /* (the editor's drawn parts, see createEditor) */
+private:
 public:
     swtd::MidiLearn midiLearn;                   /* the plugin's own MIDI learn (saved with the project) */
     swtd::MidiLearn &getMidiLearn() override { return midiLearn; }
