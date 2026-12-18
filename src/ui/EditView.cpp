@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 swtdr34mz (U-BOOT) */
 #include "EditView.h"
+#include "../SwtdGesture.h"
 #include "EditLook.h"
 #include <cmath>
 #include <numeric>
@@ -153,7 +154,7 @@ void EditView::mouseDown(const juce::MouseEvent &e)
         return;
     }
     drag = {w, proc.value(p), e.position.y, true};
-    proc.param(p)->beginChangeGesture();   /* (one gesture for the whole drag, as a knob does) */
+    swtd::gestureBegin(proc.param(p));   /* (one gesture for the whole drag, as a knob does) */
     if (w.what == H_STEP) mouseDrag(e);   /* (a click on a bar sets it there) */
 }
 
@@ -190,7 +191,7 @@ void EditView::mouseUp(const juce::MouseEvent &)
 {
     if (drag.on) {
         const int p = paramOf(drag.w);
-        if (p >= 0) proc.param(p)->endChangeGesture();
+        if (p >= 0) swtd::gestureEnd(proc.param(p));
     }
     drag = {};
 }
@@ -209,7 +210,7 @@ void EditView::mouseWheelMove(const juce::MouseEvent &e, const juce::MouseWheelD
     const auto w = at(e.position);
     const int p = paramOf(w);
     if (p < 0 || PARAMS[p].kind == K_ONOFF || PARAMS[p].kind == K_CHOICE) return;
-    const int dir = wd.deltaY > 0 ? 1 : wd.deltaY < 0 ? -1 : 0;
+    const int dir = swtd::wheelSteps(this, wd);
     const int step = PARAMS[p].kind == K_NUM ? 1 : PARAMS[p].kind == K_PCT ? 5 : 10;
     nudge(w, dir * step);
 }

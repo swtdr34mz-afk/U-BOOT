@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 swtdr34mz (U-BOOT) */
 #include "PluginEditor.h"
+#include "SwtdGesture.h"
 #include "SwtdMidiLearn.h"
 #include <cstdlib>
 #include <map>
@@ -187,7 +188,7 @@ public:
             return;
         startY = e.position.y;
         startV = panel.proc.value(p);
-        panel.proc.param(p)->beginChangeGesture();
+        swtd::gestureBegin(panel.proc.param(p));
         panel.touch(p);
     }
     /* SPACE's own menu: the room's size and its colour (no predelay in any of them), then the host's menu */
@@ -199,9 +200,9 @@ public:
             for (int i = 0; i < 3; i++)
                 m.addItem(String(names[i]) + "   " + notes[i], true, panel.proc.value(q) == i, [this, q, i] {
                     auto *pp = panel.proc.param(q);
-                    pp->beginChangeGesture();
+                    swtd::gestureBegin(pp);
                     pp->setValueNotifyingHost(pp->convertTo0to1((float)i));
-                    pp->endChangeGesture();
+                    swtd::gestureEnd(pp);
                     panel.say(String(PARAMS[q].name) + ": " + PARAMS[q].choice[i]);
                 });
             return m;
@@ -234,28 +235,27 @@ public:
     void mouseUp(const juce::MouseEvent &) override
     {
         if (rightClick) { rightClick = false; return; }
-        panel.proc.param(p)->endChangeGesture();
+        swtd::gestureEnd(panel.proc.param(p));
         rvart::setFastRender(false);
         repaint();
     }
     void mouseWheelMove(const juce::MouseEvent &, const juce::MouseWheelDetails &w) override
     {
-        int dir = w.deltaY > 0 ? 1 : w.deltaY < 0 ? -1 : 0;
+        int dir = swtd::wheelSteps(this, w);
         if (!dir) return;
         const int range = PARAMS[p].hi - PARAMS[p].lo;
         auto *q = panel.proc.param(p);
-        q->beginChangeGesture();
         set(juce::jlimit(PARAMS[p].lo, PARAMS[p].hi, panel.proc.value(p) + dir * (range > 100 ? 10 : 1)));
-        q->endChangeGesture();
+        swtd::gestureTouch(this, q);
         panel.touch(p);
     }
     void mouseDoubleClick(const juce::MouseEvent &e) override
     {
         if (e.mods.isPopupMenu()) return;
         auto *q = panel.proc.param(p);
-        q->beginChangeGesture();
+        swtd::gestureBegin(q);
         q->setValueNotifyingHost(q->getDefaultValue());
-        q->endChangeGesture();
+        swtd::gestureEnd(q);
     }
     swtd::Found tip() const { swtd::Found f; f.param = panel.proc.param(p); f.label = juce::String(tipName(p)); return f; }
     bool isBipolar() const { return bipolar; }
