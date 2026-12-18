@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 swtdr34mz (U-BOOT) */
 #include "PluginProcessor.h"
+#include "SwtdGesture.h"
 #include "SwtdPresets.h"
 #include <algorithm>
 #include <cmath>
@@ -81,9 +82,9 @@ void UbootProcessor::setValue(int p, int v)
 {
     auto *q = params[p];
     v = juce::jlimit(PARAMS[p].lo, PARAMS[p].hi, v);
-    q->beginChangeGesture();
+    swtd::gestureBegin(q);
     q->setValueNotifyingHost(q->convertTo0to1((float)v));
-    q->endChangeGesture();
+    swtd::gestureEnd(q);
 }
 
 void UbootProcessor::command(Cmd c, int v)
