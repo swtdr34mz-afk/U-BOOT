@@ -12,7 +12,7 @@
 #include "BinaryData.h"
 #include "ui/FlutedKnob.h"
 #include "ui/Keys.h"
-#include "ui/Toggle.h"
+#include "../common/SwtdToggle.h"
 
 using namespace rvui;
 using namespace ub;
@@ -284,24 +284,14 @@ class WaveToggle : public juce::Component, public Panel::Live
 {
 public:
     WaveToggle(Panel &pn, int param) : panel(pn), p(param) {}
-    static juce::Rectangle<float> boundsAt(float x, float y) { return juce::Rectangle<float>(84, 110).withCentre({x, y}); }
+    static juce::Rectangle<float> boundsAt(float x, float y) { return juce::Rectangle<float>(90, 110).withCentre({x, y}); }
     /* (the lever's position: 0 up, 1 the middle, 2 down) */
     int pos() const { return 2 - juce::jlimit(0, 2, panel.proc.value(p)); }
     void paint(juce::Graphics &g) override
     {
-        /* the traced toggle of SOLARIUM-23A (src/ui/Toggle.cpp: tg::renderToggle), once per position and scale */
-        const float u = 2.0f;                                   /* (as big as the instrument's, against its labels) */
-        const float S = u * juce::jlimit(1.0f, 8.0f, (float)g.getInternalContext().getPhysicalPixelScaleFactor());
-        const int ps = pos();
-        if (img.isNull() || imgPos != ps || std::abs(imgS - S) > 0.01f) {
-            const int variant = (int)(((juce::uint32)(getX() * 13) ^ (juce::uint32)(getY() * 7)) % 3u);
-            img = tg::renderToggle(S, ps, 3, variant, juce::Colour(0xff0d0e10));
-            imgPos = ps;
-            imgS = S;
-        }
-        const auto c = getLocalBounds().toFloat().getCentre();
-        g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
-        g.drawImage(img, juce::Rectangle<float>(c.x - 20.0f * u, c.y - 22.0f * u, 40.0f * u, 54.0f * u));
+        const int variant = (int)(((juce::uint32)(getX() * 13) ^ (juce::uint32)(getY() * 7)) % 4u);
+        sheet->load(BinaryData::togglechrome_png, BinaryData::togglechrome_pngSize);
+        sheet->draw(g, getLocalBounds().toFloat().getCentre(), 1.7f, swtd::ToggleSheet::way(pos(), 3, true), variant);   /* (as big as the instrument's, against its labels) */
     }
     void poll() override
     {
@@ -322,9 +312,7 @@ public:
 private:
     Panel &panel;
     int shown = -1;
-    juce::Image img;              /* (the rendered toggle, for this position and scale) */
-    int imgPos = -1;
-    float imgS = 0.0f;
+    juce::SharedResourcePointer<swtd::ToggleSheet> sheet;
 };
 
 /* --------------------------------------------------------------------------- a silicone pad --- */
