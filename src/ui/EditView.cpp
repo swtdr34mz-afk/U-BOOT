@@ -5,6 +5,7 @@
 #include "EditLook.h"
 #include <cmath>
 #include <numeric>
+#include "../../common/SwtdPicture.h"
 
 using namespace ub;
 using namespace editlook;
@@ -235,7 +236,7 @@ void EditView::paint(juce::Graphics &g)
     const uint64_t sig = signature();
     if (!img.isValid() || std::abs(sc - imgScale) > 0.01f || sig != shownSig) {
         const int iw = juce::jmax(1, (int)std::ceil((float)W * sc)), ih = juce::jmax(1, (int)std::ceil((float)H * sc));
-        if (!img.isValid() || img.getWidth() != iw || img.getHeight() != ih) img = juce::Image(juce::Image::RGB, iw, ih, false);
+        if (!img.isValid() || img.getWidth() != iw || img.getHeight() != ih) img = swtd::picture(juce::Image::RGB, iw, ih, false);
         juce::Graphics ig(img);
         ig.addTransform(juce::AffineTransform::scale(sc));
         render(ig);

@@ -3,6 +3,7 @@
 #include "Keys.h"
 #include <cmath>
 #include <map>
+#include "../../common/SwtdPicture.h"
 
 namespace keys
 {
@@ -60,7 +61,7 @@ juce::Image key(float d, float margin, juce::Colour base, juce::uint32 variant, 
     if (auto it = cache->find(k); it != cache->end()) return it->second;
     const float S = d + margin * 2.0f;
     const int N = juce::jmax(8, (int)std::ceil(S * px));
-    juce::Image img(juce::Image::ARGB, N, N, true);
+    juce::Image img = swtd::picture(juce::Image::ARGB, N, N, true);
     {
         juce::Image::BitmapData bd(img, juce::Image::BitmapData::writeOnly);
         const float Rc = d * 0.5f, Rh = Rc + 1.4f, c = (float)N / px * 0.5f, eps = 0.3f / px;
@@ -165,7 +166,7 @@ juce::Image pad(float w, float h, float rad, float margin, juce::Colour base, ju
     if (auto it = cache->find(k); it != cache->end()) return it->second;
     const float SW = w + margin * 2.0f, SH = h + margin * 2.0f;
     const int NW = juce::jmax(8, (int)std::ceil(SW * px)), NH = juce::jmax(8, (int)std::ceil(SH * px));
-    juce::Image img(juce::Image::ARGB, NW, NH, true);
+    juce::Image img = swtd::picture(juce::Image::ARGB, NW, NH, true);
     {
         juce::Image::BitmapData bd(img, juce::Image::BitmapData::writeOnly);
         const float hw = w * 0.5f, hh = h * 0.5f, cx = (float)NW / px * 0.5f, cy = (float)NH / px * 0.5f, eps = 0.3f / px;
