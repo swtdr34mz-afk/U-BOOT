@@ -11,4 +11,4 @@
 - Homepage manual (content.py) still without the EDIT line (the offline manual in `src/ManualText.h` has it).
 
 ## Nächster Schritt
-- Toms Rückmeldung zur EDIT-Ansicht abwarten; echter Test in einer DAW (hier nur Linux).
+- swtdr34mz' Rückmeldung zur EDIT-Ansicht abwarten; echter Test in einer DAW (hier nur Linux).
