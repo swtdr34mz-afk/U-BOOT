@@ -7,6 +7,7 @@
 #include <cmath>
 #include <map>
 #include <functional>
+#include "../../common/SwtdPicture.h"
 
 using juce::Colour;
 using juce::Image;
@@ -51,7 +52,7 @@ Image knob(float d, juce::uint32 variant)
     Rng rv(variant * 2654435761u + 0x51EDu);
     const float bright = 1.0f + rv.bi() * 0.045f, warm = rv.bi() * 0.025f, wedge = rv.bi() * 0.10f;
     float size = d + 26.0f;
-    Image img(Image::ARGB, (int)(size * SCALE), (int)(size * SCALE), true);
+    Image img = swtd::picture(Image::ARGB, (int)(size * SCALE), (int)(size * SCALE), true);
     juce::Graphics g(img);
     g.addTransform(juce::AffineTransform::scale(SCALE));
     float cx = size * 0.5f, cy = size * 0.5f - 2.0f, R = d * 0.5f;
@@ -152,7 +153,7 @@ Image spunCap(float dc, juce::uint32 variant)
        than its twin (the cap sits a hair tilted), the wedges wider or narrower */
     const float contrast = 0.62f + 0.38f * rv.next(), asym = rv.bi() * 0.22f, sharp = 0.7f + 0.9f * rv.next();
     const float size = dc + 4.0f;
-    Image img(Image::ARGB, (int)(size * SCALE), (int)(size * SCALE), true);
+    Image img = swtd::picture(Image::ARGB, (int)(size * SCALE), (int)(size * SCALE), true);
     juce::Graphics g(img);
     g.addTransform(juce::AffineTransform::scale(SCALE));
     const float cx = size * 0.5f, cy = size * 0.5f, rc = dc * 0.5f;
@@ -235,7 +236,7 @@ void cachedShadow(juce::Graphics &g, juce::Point<float> c, float key, const std:
     const float S = 3.0f * 64.0f;                                 /* (the image: 192 units square, the knob in its middle) */
     auto it = shadowCache->find(k);
     if (it == shadowCache->end()) {
-        Image img(Image::ARGB, (int)(S * 2.0f), (int)(S * 2.0f), true);
+        Image img = swtd::picture(Image::ARGB, (int)(S * 2.0f), (int)(S * 2.0f), true);
         juce::Graphics ig(img);
         ig.addTransform(juce::AffineTransform::scale(2.0f));
         draw(ig, {S * 0.5f, S * 0.5f});
