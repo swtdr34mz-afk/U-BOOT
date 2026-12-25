@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- SUB 1 LEVEL no longer grabs the mouse at SPACE's edge: the knobs' click areas are round. <!-- no-announce -->
 
 ## 1.6
 - Windows: the open window needs less CPU while knobs move, by automation or MIDI. It looks the same as before. <!-- no-announce -->

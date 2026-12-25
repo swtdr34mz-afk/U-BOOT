@@ -157,6 +157,8 @@ public:
     }
     static juce::Rectangle<float> boundsAt(float x, float y, float capD) { const float s = capD + (capD > 60.0f ? 24.0f : 34.0f); return juce::Rectangle<float>(s, s).withCentre({x, y}); }
     juce::Rectangle<float> cap() const { return getLocalBounds().toFloat().withSizeKeepingCentre(d, d); }
+    /* round, as the knob is: a corner of SPACE's square lay on SUB 1 LEVEL */
+    bool hitTest(int x, int y) override { return getLocalBounds().toFloat().getCentre().getDistanceFrom({ (float)x, (float)y }) <= (float)getWidth() * 0.5f; }
     float angleNow() const
     {
         const int v = panel.proc.value(p);
