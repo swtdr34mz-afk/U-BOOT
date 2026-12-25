@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 1.7
 - SUB 1 LEVEL no longer grabs the mouse at SPACE's edge: the knobs' click areas are round. <!-- no-announce -->
 
 ## 1.6
