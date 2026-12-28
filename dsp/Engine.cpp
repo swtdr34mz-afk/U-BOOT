@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 swtdr34mz (U-BOOT) */
 #include "Engine.h"
+#include "EnvReach.h"
 #include "Finish.h"
 #include <algorithm>
 #include <cmath>
@@ -675,7 +676,7 @@ void Engine::render(float *L, float *R, int n)
             mix = 1.3f * softT((mix + 0.05f * mix * mix) * 0.62f);   /* (run hot, a little lopsided: rasp and weight) */
 
             /* ---- the filter */
-            float cutOct = std::log2(cutoffHz(K(P_CUTOFF))) + D.k[P_VCF_EG].v * 0.002f * egF * 7.0f + D.in(I_CUTOFF, 0.0f) + D.cc74;
+            float cutOct = std::log2(cutoffHz(K(P_CUTOFF))) + (D.k[P_VCF_EG].v * 0.002f * 7.0f + swtd_reach_more(&ENV_REACH, D.k[P_VCF_EG].v)) * egF + D.in(I_CUTOFF, 0.0f) + D.cc74;
             float fc = std::exp2(clampf(cutOct, 3.5f, 14.6f));
             float g = 1.0f - std::exp(-2.0f * PI * minf(fc, 0.45f * sro) / sro);
             float res = K(P_RES);

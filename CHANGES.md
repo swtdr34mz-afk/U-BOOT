@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- The filter envelope now opens the filter all the way: with CUTOFF closed and the envelope amount at its end it used to stop short of the top. The lower half of the amount knob is as before, the upper half reaches further. Your projects and presets sound as they did. <!-- no-announce -->
 
 ## 1.7
 - SUB 1 LEVEL no longer grabs the mouse at SPACE's edge: the knobs' click areas are round. <!-- no-announce -->
