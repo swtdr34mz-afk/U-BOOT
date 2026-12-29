@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 1.9
 - Fix: a note no longer rings on forever when a DAW sends its note-on twice
 - With several keys held, letting one go keeps the newest of the others, as on a real keyboard
 
