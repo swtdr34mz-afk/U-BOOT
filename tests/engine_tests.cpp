@@ -533,6 +533,27 @@ int main()
         CHECK(Engine::subDivider(p, 0, 1, 1) == divOf(p.p[P_SUB12_DIV]), "view: SUB 2 unassigned stays");
         for (int i = P_S1_PR1; i <= P_R4_PR; i++) CHECK(p.p[i] == 100, "a chance starts at 100 %%");
     }
+    /* no note rings on: a note-on sent twice has one note-off; a DAW's overlap keeps the new note */
+    for (int t = 0; t < 2; t++) {
+        Engine e;
+        e.prepare(SR);
+        Program p;
+        programInit(p);
+        e.setProgram(p);
+        play(e, 4800);
+        e.noteOn(60, 0.8f);
+        if (t) play(e, 24000);
+        e.noteOn(60, 0.8f);
+        if (!t) play(e, 24000);
+        e.noteOff(60);
+        play(e, 240000);
+        Run r = play(e, 24000);
+        CHECK(t ? r.peak > 0.02f : r.peak < 0.001f, "%s: peak %f", t ? "a DAW's overlap: the new note stays" : "a note-on twice, one note-off: silence", r.peak);
+        e.noteOff(60);
+        play(e, 240000);
+        r = play(e, 24000);
+        CHECK(r.peak < 0.001f, "the key let go: silence (peak %f)", r.peak);
+    }
     std::printf(fails ? "%d FAILED\n" : "all passed\n", fails);
     return fails ? 1 : 0;
 }

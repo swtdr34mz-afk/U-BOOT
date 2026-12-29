@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+- Fix: a note no longer rings on forever when a DAW sends its note-on twice
+- With several keys held, letting one go keeps the newest of the others, as on a real keyboard
 
 ## 1.8
 - The filter envelope now opens the filter all the way: with CUTOFF closed and the envelope amount at its end it used to stop short of the top. The lower half of the amount knob is as before, the upper half reaches further. Your projects and presets sound as they did. <!-- no-announce -->

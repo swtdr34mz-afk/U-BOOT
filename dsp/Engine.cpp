@@ -259,6 +259,7 @@ struct Engine::Impl {
 
     /* the keyboard, the panel's TRIGGER */
     int held[16] = {}, nHeld = 0;
+    uint32_t keyClock = 0, keyAgain[128] = {};   /* the samples played, and when a key that was down came again */
     float kbdOct = 0.0f;
     bool trigHeld = false;
     float cc74 = 0.0f;
@@ -407,6 +408,8 @@ void Engine::setCables(const Cable *c)
 void Engine::noteOn(int note, float)
 {
     Impl &D = *d;
+    for (int i = 0; i < D.nHeld; i++)
+        if (D.held[i] == note) D.keyAgain[note & 127] = D.keyClock;
     if (D.nHeld < 16) D.held[D.nHeld++] = note;
     D.kbdOct = (float)(note - 60) / 12.0f;
     if (!D.running()) D.fire();
@@ -415,11 +418,18 @@ void Engine::noteOn(int note, float)
 void Engine::noteOff(int note)
 {
     Impl &D = *d;
-    for (int i = 0; i < D.nHeld; i++)
-        if (D.held[i] == note) {
-            D.held[i] = D.held[--D.nHeld];
-            break;
-        }
+    /* a DAW's old note-off right behind the new note-on of the same key: the new one stays. Later it is the key itself let
+       go, however often it was struck (a note-on sent twice has one note-off: it must not ring on). The others keep
+       their order: the newest key held counts */
+    int n = 0, times = 0;
+    for (int i = 0; i < D.nHeld; i++) times += D.held[i] == note;
+    const bool one = times > 1 && D.keyClock - D.keyAgain[note & 127] < 1024u;
+    bool gone = false;
+    for (int i = 0; i < D.nHeld; i++) {
+        if (D.held[i] == note && !(one && gone)) { gone = true; continue; }
+        D.held[n++] = D.held[i];
+    }
+    D.nHeld = n;
     if (D.nHeld > 0) D.kbdOct = (float)(D.held[D.nHeld - 1] - 60) / 12.0f;
 }
 void Engine::cutoffCC(float v) { d->cc74 = (v - 0.5f) * 4.0f; }
@@ -529,6 +539,7 @@ float Engine::led(int what) const
 void Engine::render(float *L, float *R, int n)
 {
     Impl &D = *d;
+    D.keyClock += (uint32_t)n;
     const float sro = D.srOS;
     bool anyCable = false;                   /* (a cable may wake the voice by itself: a VCA held open, a clock in) */
     for (int i = 0; i < NIN; i++) anyCable = anyCable || D.patched(i);
