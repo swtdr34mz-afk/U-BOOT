@@ -12,3 +12,7 @@
 
 ## Nächster Schritt
 - swtdr34mz' Rückmeldung zur EDIT-Ansicht abwarten; echter Test in einer DAW (hier nur Linux).
+
+## 30.12.2026: WAV / MIDI in die DAW ziehen
+- `UbootProcessor::dragTake`, `Engine::passOf` (Länge, bis alles wieder am Anfang steht) und `Engine::logHits` (Akkord je Treffer); Tasten aus `common/SwtdDrag.h`: unter PLAY/TRIGGER und in EDIT. RESET/EG/NEXT und PLAY/TRIGGER sind dafür etwas nach oben gerückt.
+- Prüfung: `tests/engine_tests.cpp` und `UBOOT_DRAG=1 UBOOT_NOMENU=1 UbootShot`.

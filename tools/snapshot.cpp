@@ -55,6 +55,31 @@ int main(int argc, char **argv)
         }
     }
     welcome::seen("U-BOOT");   /* (the picture: the panel, not the welcome card) */
+    if (std::getenv("UBOOT_DRAG")) {             /* UBOOT_DRAG=1: every factory pattern as MIDI and WAV */
+        bool ok = true;
+        for (int i = 0; i < ub::NFACTORY; i++) {
+            UbootProcessor q;
+            q.setPlayConfigDetails(0, 2, 48000.0, 512);
+            q.prepareToPlay(48000.0, 512);
+            q.setCurrentProgram(i);
+            juce::AudioBuffer<float> buf(2, 512);
+            juce::MidiBuffer none;
+            q.processBlock(buf, none);
+            swtd::drag::Take m, w;
+            const double t0 = juce::Time::getMillisecondCounterHiRes();
+            const bool a = q.dragTake(m, false);
+            const double t1 = juce::Time::getMillisecondCounterHiRes();
+            const bool b = q.dragTake(w, true);
+            const double t2 = juce::Time::getMillisecondCounterHiRes();
+            bool good = a && b && std::abs(m.beats - w.beats) < 1e-9 && std::abs(w.audio.getNumSamples() - w.beats * 60.0 / w.bpm * 48000.0) <= 1.0;
+            for (auto &n : m.notes) good = good && n.beat >= 0.0 && n.len > 0.0 && n.beat + n.len <= m.beats + 1e-6;
+            good = good && swtd::drag::writeMidi(juce::File("/tmp/ub-drag.mid"), m) && swtd::drag::writeWav(juce::File("/tmp/ub-drag.wav"), w);
+            std::printf("drag %-20s %5.1f beats at %5.1f, %3d notes (%.0f ms), peak %.2f (%.0f ms): %s\n", m.name.toRawUTF8(), m.beats, m.bpm, (int)m.notes.size(), t1 - t0,
+                        b ? w.audio.getMagnitude(0, w.audio.getNumSamples()) : 0.0f, t2 - t1, good ? "ok" : "FAIL");
+            ok = ok && good;
+        }
+        if (!ok) return 1;
+    }
     if (auto *v = std::getenv("UBOOT_VIEW")) proc.uiView = std::atoi(v);
     std::unique_ptr<juce::AudioProcessorEditor> ed(proc.createEditor());
     ed->setSize(UbootPanel::W, UbootPanel::H);

@@ -4,6 +4,8 @@
 #include "SwtdHelp.h"
 
 static const swtd::TipText kTips[] = {
+    { "DRAG WAV", u8"The pattern into your DAW as audio: hold it, drag it onto a track, let go. As you hear it, one pass, it loops without a seam." },
+    { "DRAG MIDI", u8"The pattern into your DAW as MIDI notes: hold it, drag it onto a track, let go." },
     { "VCO 1 FREQ", u8"VCO 1's pitch, four octaves up from middle C. On the scale's steps when QUANTIZE is on. With keyboard pitch on (SETTINGS) your keys play it." },
     { "VCO 2 FREQ", u8"VCO 2's pitch, four octaves up from middle C. Detune it against VCO 1 for slow beating." },
     { "SUB 1 FREQ", u8"This subharmonic divides its VCO's pitch: 1/1 fully clockwise down to 1/16. Small dividers are intervals, large ones are deep." },

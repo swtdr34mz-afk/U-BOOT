@@ -1,6 +1,9 @@
 # Changes
 
 ## Unreleased
+- [minor] New: drag your pattern into the DAW. Under PLAY and TRIGGER, and in EDIT, are two keys, WAV and MIDI: hold one and drop it on a track. You get the pattern until it comes round, in whole bars where it fits, 16 bars at most
+- WAV is the pattern as you hear it. MIDI is the chord at each hit, with the subharmonics at their nearest notes, great for doubling U-BOOT with another synth
+- To fit the WAV to your song, set the clock in SETTINGS to Host
 
 ## 1.9
 - Fix: a note no longer rings on forever when a DAW sends its note-on twice

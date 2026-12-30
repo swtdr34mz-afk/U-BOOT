@@ -12,6 +12,7 @@
 #include "SwtdMidiLearn.h"
 #include "Presets.h"
 #include "SwtdRemote.h"
+#include "../common/SwtdDrag.h"
 
 class UbootProcessor : public juce::AudioProcessor, public swtd::MidiLearnHost
 {
@@ -56,6 +57,10 @@ public:
     void command(Cmd c, int v = 0);
     void button(ub::Engine::Button b) { command(C_BUTTON, (int)b); }
 
+    /* the pattern to drag into the DAW, one pass of it (common/SwtdDrag.h): its hits as notes, and the audio when asked
+     * for. An engine of its own plays it. On the message thread */
+    bool dragTake(swtd::drag::Take &t, bool audio);
+
     /* the patch cables (message thread) */
     std::vector<ub::Cable> cables() const;
     void setCables(const std::vector<ub::Cable> &c);
@@ -68,6 +73,7 @@ public:
     std::atomic<float> led[8] = {};
     std::atomic<float> jack[ub::NOUT] = {};
     std::atomic<float> meter{0.0f}, midiLed{0.0f};
+    std::atomic<float> hostBpm{0.0f}, keyOct{0.0f};   /* (the host's tempo, 0: none; where the keyboard stands) */
     juce::MidiKeyboardState keyboardState;
     juce::MidiMessageCollector uiMidi;
     std::atomic<float> uiScale{0.9f};
