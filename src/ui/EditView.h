@@ -17,7 +17,7 @@ class EditView : public juce::Component, private juce::Timer
 {
 public:
     static constexpr int W = 2080, H = 790;
-    explicit EditView(UbootProcessor &p) : proc(p) { setOpaque(true); }
+    explicit EditView(UbootProcessor &p);
     void paint(juce::Graphics &) override;
     void mouseDown(const juce::MouseEvent &) override;
     void mouseDrag(const juce::MouseEvent &) override;
@@ -58,6 +58,7 @@ private:
     void nudge(const Where &w, int by);
     void dragTo(int p, int v);
     UbootProcessor &proc;
+    std::unique_ptr<swtd::drag::Key> dragWav, dragMidi;   /* the pattern dragged out into the DAW */
     struct Drag {
         Where w;
         int start = 0;

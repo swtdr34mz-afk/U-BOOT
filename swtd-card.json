@@ -1,0 +1,26 @@
+{
+  "swtdCard": 1,
+  "plugin": "U-BOOT",
+  "shelf": "SYNTH",
+  "kind": "modular",
+  "tile": {
+    "code": "UB",
+    "name": "U-BOOT",
+    "body": "#262626",
+    "accent": "#4fc3f7"
+  },
+  "pitch": "none",
+  "beat": false,
+  "tip": {
+    "roles": [
+      "bass",
+      "arp",
+      "weird"
+    ],
+    "genres": [
+      "weird",
+      "techno"
+    ],
+    "text": "U-BOOT for deep subharmonic bass and polyrhythms."
+  }
+}

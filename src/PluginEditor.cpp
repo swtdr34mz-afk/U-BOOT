@@ -1052,10 +1052,10 @@ void Panel::build()
             led(X(UC), Y(QV[i]), [this, i] { return proc.value(P_QUANT) == i + 1 ? 1.0f : 0.0f; });
     }
     /* the transport */
-    pad(0.1451f, 0.7820f, 50, 36, "RESET", SAGE, [this](bool dn) { proc.button(dn ? Engine::B_RESET_DOWN : Engine::B_RESET_UP); }, {});
+    pad(0.1451f, 0.7520f, 50, 36, "RESET", SAGE, [this](bool dn) { proc.button(dn ? Engine::B_RESET_DOWN : Engine::B_RESET_UP); }, {});
     {   /* EG: a press switches on / off; held for a moment, HELD (the pad blinks); a press from HELD back to on */
         auto downAt = std::make_shared<double>(0.0);
-        auto *eg = pad(0.1884f, 0.7820f, 50, 36, "EG", CORAL, [this, downAt](bool dn) {
+        auto *eg = pad(0.1884f, 0.7520f, 50, 36, "EG", CORAL, [this, downAt](bool dn) {
             const double now = juce::Time::getMillisecondCounterHiRes();
             if (dn) { *downAt = now; return; }
             const int m = proc.value(P_EG);
@@ -1068,16 +1068,28 @@ void Panel::build()
         eg->param = P_EG;
         eg->tipLabel = "EG";
     }
-    pad(0.2306f, 0.7820f, 50, 36, "NEXT", SAGE, [this](bool dn) { if (dn) proc.button(Engine::B_NEXT); }, {});
+    pad(0.2306f, 0.7520f, 50, 36, "NEXT", SAGE, [this](bool dn) { if (dn) proc.button(Engine::B_NEXT); }, {});
     {
-        auto *pl = pad(0.1557f, 0.8658f, 74, 40, "PLAY", SAGE, [this](bool dn) {
+        auto *pl = pad(0.1557f, 0.8220f, 74, 40, "PLAY", SAGE, [this](bool dn) {
             if (!dn) return;
             if (proc.value(P_CLOCK) != CK_INT) { say("Host clock: the DAW's transport runs it"); return; }
             proc.setValue(P_PLAY, proc.value(P_PLAY) ? 0 : 1);
         }, [this] { return proc.led[3].load() > 0.5f; });
         pl->param = P_PLAY;
     }
-    pad(0.2201f, 0.8658f, 74, 40, "TRIGGER", SAGE, [this](bool dn) { proc.button(dn ? Engine::B_TRIGGER_DOWN : Engine::B_TRIGGER_UP); }, {});
+    pad(0.2201f, 0.8220f, 74, 40, "TRIGGER", SAGE, [this](bool dn) { proc.button(dn ? Engine::B_TRIGGER_DOWN : Engine::B_TRIGGER_UP); }, {});
+    /* WAV / MIDI: pressed they make the file, dragged it goes into the DAW (common/SwtdDrag.h) */
+    for (auto kind : {swtd::drag::Key::WAV, swtd::drag::Key::MIDI}) {
+        const bool wav = kind == swtd::drag::Key::WAV;
+        auto &k = wav ? dragWav : dragMidi;
+        k = std::make_unique<swtd::drag::Key>(kind, "U-BOOT", [this, wav](swtd::drag::Take &t) { return proc.dragTake(t, wav); });
+        k->body = juce::Colour(0xff222225);
+        k->text = col::legend;
+        k->lit = col::accent;
+        k->fontFn = [](float h) { return font(Face::label, h); };
+        addAndMakeVisible(*k);
+        k->setBounds(juce::Rectangle<float>(74.0f, 28.0f).withCentre({X(wav ? 0.1557f : 0.2201f), Y(0.8880f)}).toNearestInt());
+    }
     led(X(0.0607f) + 62.0f, Y(0.8461f) - 56.0f, [this] { return proc.led[0].load(); });      /* (the clock, by TEMPO) */
     led(X(0.8127f), Y(0.8067f), [this] { return proc.midiLed.load(); });                      /* (MIDI) */
     /* the patch bay */
@@ -1666,6 +1678,11 @@ UbootEditor::UbootEditor(UbootProcessor &p) : AudioProcessorEditor(&p), proc(p),
         if (auto *k = dynamic_cast<Pad *>(&c)) return k->tip();
         if (auto *k = dynamic_cast<Window *>(&c)) return k->tip();
         if (auto *k = dynamic_cast<TextKey *>(&c)) return k->tip();
+        if (auto *k = dynamic_cast<swtd::drag::Key *>(&c)) {
+            swtd::Found f;
+            f.label = k->what() == swtd::drag::Key::WAV ? "DRAG WAV" : "DRAG MIDI";
+            return f;
+        }
         if (auto *k = dynamic_cast<PatchJack *>(&c)) return k->tip();
         return {};
     });

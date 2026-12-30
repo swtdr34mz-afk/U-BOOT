@@ -554,6 +554,68 @@ int main()
         r = play(e, 24000);
         CHECK(r.peak < 0.001f, "the key let go: silence (peak %f)", r.peak);
     }
+    /* the pattern as notes (dragged into the DAW): how long it is, and what sounds at each hit */
+    {
+        Program p;
+        programInit(p);
+        for (int r = 0; r < 4; r++)
+            for (int s = 0; s < 2; s++) p.p[rhythmRoute(r, s)] = 0;
+        p.p[P_EG] = EG_ON;
+        CHECK(Engine::passOf(p, 16, 256).pulses == 0, "no rhythm set: nothing to take");
+        auto len = [&](int a, int b) {
+            p.p[P_R1] = dpos(a), p.p[P_R2] = dpos(b);
+            p.p[P_R1_S1] = 1, p.p[P_R2_S2] = 1;
+            return Engine::passOf(p, 16, 256);
+        };
+        CHECK(len(1, 1).pulses == 16 && len(1, 1).whole, "4 steps of a sixteenth: made up to a bar");
+        CHECK(len(3, 4).pulses == 48, "3 against 4: %d pulses", len(3, 4).pulses);
+        CHECK(len(3, 5).pulses == 240, "3 against 5: %d pulses", len(3, 5).pulses);
+        CHECK(len(13, 11).pulses == 256 && !len(13, 11).whole, "13 against 11: cut at 16 bars");
+        /* it does come round: the hits of the second pass are those of the first */
+        for (int q = 0; q < 2; q++) {
+            len(3, 4);
+            p.p[P_LOGIC] = q ? LG_XOR : LG_OR;
+            p.p[P_R3_S1] = q, p.p[P_R3] = dpos(6);
+            p.p[P_CLOCK] = CK_HOST_16;
+            p.p[P_A1_OSC] = p.p[P_A2_OSC] = 1;
+            p.p[P_S1_2] = 100, p.p[P_S1_3] = -200, p.p[P_S2_4] = 300;
+            const auto pass = Engine::passOf(p, 16, 256);
+            Engine e;
+            e.prepare(SR);
+            e.setProgram(p);
+            std::vector<Engine::Hit> h;
+            e.logHits(&h);
+            const long long n = std::llround(pass.pulses * 0.25 * 60.0 / 120.0 * SR);
+            std::vector<float> l(256), r(256);
+            for (long long at = 0; at < 2 * n; at += 256) {
+                e.host(true, (double)at * 2.0 / SR, 120.0);
+                e.render(l.data(), r.data(), (int)std::min(256LL, 2 * n - at));
+            }
+            bool same = h.size() > 8 && h.size() % 2 == 0;
+            for (size_t i = 0; same && i < h.size() / 2; i++) {
+                const auto &a = h[i], &b = h[i + h.size() / 2];
+                same = std::llabs(b.at - a.at - n) < 4 && a.n == b.n && std::equal(a.note, a.note + a.n, b.note);
+            }
+            CHECK(pass.whole && same, "%s: %d pulses, %d hits, the second pass as the first", q ? "XOR" : "OR", pass.pulses, (int)h.size());
+        }
+        /* the notes are the ones heard: VCO 1 on A4 with SUB 1 a twelfth lower (a third of it: D3) */
+        programInit(p);
+        for (int k : {(int)P_VCO1_LVL, (int)P_SUB11_LVL, (int)P_SUB12_LVL, (int)P_VCO2_LVL, (int)P_SUB21_LVL, (int)P_SUB22_LVL}) p.p[k] = 0;
+        p.p[P_VCO1_LVL] = p.p[P_SUB11_LVL] = 800;
+        p.p[P_VCO1_FREQ] = hzKnob(440.0f);
+        p.p[P_SUB11_DIV] = dpos(3);
+        p.p[P_A1_OSC] = p.p[P_A1_SUB1] = 0;
+        p.p[P_EG] = EG_ON;
+        Engine e;
+        e.prepare(SR);
+        e.setProgram(p);
+        std::vector<Engine::Hit> h;
+        e.logHits(&h);
+        e.button(Engine::B_TRIGGER_DOWN);
+        std::vector<float> l(256), r(256);
+        e.render(l.data(), r.data(), 256);
+        CHECK(h.size() == 1 && h[0].n == 2 && h[0].note[0] == 69 && h[0].note[1] == 50, "A4 and D3: %d %d", h.empty() ? -1 : h[0].note[0], h.empty() ? -1 : h[0].note[1]);
+    }
     std::printf(fails ? "%d FAILED\n" : "all passed\n", fails);
     return fails ? 1 : 0;
 }

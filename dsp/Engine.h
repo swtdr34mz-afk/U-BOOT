@@ -19,6 +19,7 @@
 #pragma once
 #include "Dsp.h"
 #include "Params.h"
+#include <vector>
 
 namespace ub
 {
@@ -55,6 +56,22 @@ public:
     float jackLevel(int out) const { return out >= 0 && out < NOUT ? outShow[out] : 0.0f; }
     float meter() const { return meterLvl; }
     float seqVolts(int s) const;             /* the sequencer's CV out, volts */
+
+    /* the pattern as notes (dragged into the DAW): what sounds each time the envelopes fire, the voices up in the mixer
+     * at their nearest notes. For an engine of its own, never the one that plays (it grows a vector) */
+    struct Hit {
+        long long at = 0;                    /* samples since the log was given */
+        int n = 0, note[6] = {}, vel[6] = {};
+    };
+    void logHits(std::vector<Hit> *to) { hitLog = to; logAt = 0; }
+    float keyOct() const;                    /* where the keyboard stands: octaves from C3 (the last key played) */
+    /* how long the pattern is, in clock pulses: until every rhythm and both sequencers are back where they began, made
+     * up to whole bars when that stays within `most`. whole: it comes round (else cut at `most`). 0: nothing moves */
+    struct Pass {
+        int pulses = 0;
+        bool whole = false;
+    };
+    static Pass passOf(const Program &p, int pulsesPerBar, int most);
     bool running() const;
     struct Impl;
 
@@ -64,6 +81,8 @@ private:
     bool finishOn = true;
     float outShow[NOUT] = {}, meterLvl = 0.0f;
     Impl *d = nullptr;
+    std::vector<Hit> *hitLog = nullptr;
+    long long logAt = 0;
     friend struct Impl;
 };
 } // namespace ub

@@ -87,6 +87,7 @@ private:
     void paintCable(juce::Graphics &, juce::Point<float> a, juce::Point<float> b, juce::Colour c, int seed, bool plugA, bool plugB) const;
     rvui::Look look;
     std::vector<std::unique_ptr<juce::Component>> parts;
+    std::unique_ptr<swtd::drag::Key> dragWav, dragMidi;   /* the pattern dragged out into the DAW */
     std::vector<Live *> live;
     juce::Image background;
     juce::SharedResourcePointer<swtdkeep::Face> keptFace;   /* (kept while the plugin is loaded) */

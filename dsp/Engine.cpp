@@ -238,6 +238,7 @@ struct Engine::Impl {
     bool fresh[2] = {true, true};
     int count[4] = {0, 0, 0, 0};
     long long ticks = 0;                      /* clock pulses since the last reset (the EDIT view's timeline) */
+    bool fired = false, stepped = false;      /* (for the pattern as notes: since the sample before) */
     bool rest[2] = {false, false};            /* the step a sequencer stands on failed its chance */
     uint32_t dice = 0x9e3779b9u;
     float rnd100() { dice ^= dice << 13; dice ^= dice >> 17; dice ^= dice << 5; return (float)(dice >> 8) * (100.0f / 16777216.0f); }
@@ -307,12 +308,14 @@ struct Engine::Impl {
     {
         egF.trig();
         egA.trig();
+        fired = true;
         trigLeft = std::max(4, (int)(0.001f * srOS));
         wake = true;
     }
     int egMode() const { return std::clamp((int)P(P_EG), 0, NEGMODE - 1); }
     void advance(int s)
     {
+        stepped = true;
         if (fresh[s]) fresh[s] = false;
         else step[s] = (step[s] + 1) & 3;
         rest[s] = !chance(stepChance(s, step[s]));
@@ -522,6 +525,40 @@ int Engine::subDivider(const Program &p, int v, int s, int step)
         mv = (int)std::lround((float)p.p[stepParam(v, step & 3)] / 500.0f * D[std::clamp((int)p.p[P_SEQ_OCT], 0, NOCT - 1)]);
     return divOf(std::clamp((int)p.p[dp] + mv, 1, 16));
 }
+float Engine::keyOct() const { return d->kbdOct; }
+
+Engine::Pass Engine::passOf(const Program &p, int bar, int most)
+{
+    Pass out;
+    for (const Cable &c : p.cab)             /* (a cable that moves the clock or the dividers: no telling when it comes round) */
+        if (c.out >= 0 && (c.in == I_CLOCK || c.in == I_PLAY || c.in == I_RESET || (c.in >= I_R1 && c.in <= I_R4))) {
+            out.pulses = std::min(most, 4 * bar);
+            return out;
+        }
+    int count[4] = {}, moved[2] = {};
+    bool any = false;
+    for (int t = 1; t <= most; t++) {
+        int hits[2] = {};
+        for (int r = 0; r < 4; r++) {
+            const int dv = divOf(std::clamp((int)p.p[P_R1 + r], 1, 16));
+            if (!p.p[rhythmRoute(r, 0)] && !p.p[rhythmRoute(r, 1)]) continue;
+            for (int s = 0; s < 2 && count[r] == 0; s++) hits[s] += p.p[rhythmRoute(r, s)] != 0;
+            count[r] = (count[r] + 1) % dv;
+        }
+        for (int s = 0; s < 2; s++)
+            if (p.p[P_LOGIC] == LG_XOR ? (hits[s] & 1) : hits[s] > 0) moved[s] = (moved[s] + 1) & 3, any = true;
+        if (any && !count[0] && !count[1] && !count[2] && !count[3] && !moved[0] && !moved[1]) {
+            int whole = t;
+            while (whole % bar && whole <= most) whole += t;
+            out.pulses = whole <= most ? whole : t;
+            out.whole = true;
+            return out;
+        }
+    }
+    if (any || p.p[P_EG] == EG_HELD) out.pulses = any ? most : std::min(most, 4 * bar);
+    return out;
+}
+
 float Engine::seqVolts(int s) const { return d->o[s ? O_SEQ2 : O_SEQ1]; }
 bool Engine::running() const { return d->running(); }
 float Engine::led(int what) const
@@ -683,6 +720,39 @@ void Engine::render(float *L, float *R, int n)
                     D.o[v ? (s ? O_SUB22 : O_SUB21) : (s ? O_SUB12 : O_SUB11)] = y * 5.0f;
                 }
             }
+            if (hitLog != nullptr) {
+                /* a hit: the envelopes fired, or, while they are held open (or the VCA is patched), a step moved */
+                const bool open = egm == EG_HELD || (egm == EG_OFF && D.patched(I_VCA));
+                if (D.fired || (open && D.stepped)) {
+                    Hit hit;
+                    hit.at = logAt + i;
+                    float loud = 0.0f, lvls[6] = {};
+                    static const int LV[6] = {P_VCO1_LVL, P_SUB11_LVL, P_SUB12_LVL, P_VCO2_LVL, P_SUB21_LVL, P_SUB22_LVL};
+                    for (int x = 0; x < 6; x++) loud = maxf(loud, lvls[x] = D.kn(LV[x]) * D.kn(LV[x]));
+                    /* (a cable from a sequencer moves the pitch as notes do; from anything else it is a sound, not a note) */
+                    auto seqIn = [&](int in, float normal) { return D.inSrc[in] == O_SEQ1 ? sq[0] : D.inSrc[in] == O_SEQ2 ? sq[1] : D.patched(in) ? 0.0f : normal; };
+                    for (int x = 0; x < 6; x++) {
+                        if (loud <= 0.0f || lvls[x] < 0.04f * loud) continue;
+                        const int v = x / 3, s = x % 3 - 1;
+                        const float vin = v ? seqIn(I_VCO2, seqIn(I_VCO1, 0.0f)) : seqIn(I_VCO1, 0.0f);
+                        float oct = std::log2(261.63f) + quantize(4.0f * D.kn(v ? P_VCO2_FREQ : P_VCO1_FREQ), D.P(P_QUANT)) + vin + kb + (D.P(v ? P_A2_OSC : P_A1_OSC) ? sq[v] : 0.0f);
+                        if (s >= 0) {
+                            const int dp = v ? (s ? P_SUB22_DIV : P_SUB21_DIV) : (s ? P_SUB12_DIV : P_SUB11_DIV);
+                            const int ap = v ? (s ? P_A2_SUB2 : P_A2_SUB1) : (s ? P_A1_SUB2 : P_A1_SUB1);
+                            const int cv = (int)std::lround(1.5f * seqIn(v ? I_VCO2_SUB : I_VCO1_SUB, 0.0f));
+                            oct -= std::log2((float)divOf(std::clamp((int)D.P(dp) + cv + (D.P(ap) ? D.stepDiv(v) : 0), 1, 16)));
+                        }
+                        const int note = std::clamp((int)std::lround(60.0f + 12.0f * (oct - std::log2(261.63f))), 0, 127);
+                        const int vel = std::clamp((int)std::lround(40.0f + 65.0f * lvls[x] / loud), 1, 127);
+                        int at = 0;
+                        while (at < hit.n && hit.note[at] != note) at++;
+                        if (at == hit.n) hit.note[hit.n++] = note;
+                        hit.vel[at] = std::max(hit.vel[at], vel);
+                    }
+                    if (hit.n) hitLog->push_back(hit);
+                }
+                D.fired = D.stepped = false;
+            }
             /* the mixer: six into one, pushed it overdrives the filter's input */
             mix = 1.3f * softT((mix + 0.05f * mix * mix) * 0.62f);   /* (run hot, a little lopsided: rasp and weight) */
 
@@ -706,6 +776,7 @@ void Engine::render(float *L, float *R, int n)
         L[i] = R[i] = y;
     }
     D.hostPpq = ppq;
+    logAt += n;
     D.hb.flush();
     for (int q = 0; q < NOUT; q++) outShow[q] = show[q];
 

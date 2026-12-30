@@ -42,6 +42,22 @@ bool fires(int count, int div, long long now, long long t)
 }
 } // namespace
 
+EditView::EditView(UbootProcessor &p) : proc(p)
+{
+    setOpaque(true);
+    for (auto kind : {swtd::drag::Key::WAV, swtd::drag::Key::MIDI}) {
+        const bool wav = kind == swtd::drag::Key::WAV;
+        auto &k = wav ? dragWav : dragMidi;
+        k = std::make_unique<swtd::drag::Key>(kind, "U-BOOT", [this, wav](swtd::drag::Take &t) { return proc.dragTake(t, wav); });
+        k->outline = true;
+        k->text = TXT;
+        k->lit = RED;
+        k->textFn = [](juce::Graphics &g, const juce::String &t, juce::Rectangle<float> r, juce::Colour c) { dotText(g, t, r, 13.0f, c); };
+        addAndMakeVisible(*k);
+        k->setBounds(wav ? 1120 : 1226, 16, 96, 40);
+    }
+}
+
 juce::Rectangle<float> EditView::rect(What w, int a, int b)
 {
     const float laneY = LANE_Y + (float)a * LANE_H;

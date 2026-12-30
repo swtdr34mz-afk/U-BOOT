@@ -392,7 +392,7 @@ void UbootProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBu
     bool playing = false;
     if (auto *ph = getPlayHead())
         if (auto pos = ph->getPosition()) {
-            if (auto b = pos->getBpm()) bpm = *b;
+            if (auto b = pos->getBpm()) { bpm = *b; hostBpm.store((float)bpm, std::memory_order_relaxed); }
             playing = pos->getIsPlaying() && wrapperType != wrapperType_Standalone;
             if (auto q = pos->getPpqPosition()) ppq = *q;
         }
@@ -417,11 +417,82 @@ void UbootProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBu
         stepRest[s].store(engine.stepRests(s), std::memory_order_relaxed);
     }
     ticks.store(engine.ticks(), std::memory_order_relaxed);
+    keyOct.store(engine.keyOct(), std::memory_order_relaxed);
     for (int r = 0; r < 4; r++) rhythmCount[r].store(engine.rhythmCount(r), std::memory_order_relaxed);
     for (int i = 0; i < 8; i++) led[i].store(engine.led(i), std::memory_order_relaxed);
     for (int i = 0; i < NOUT; i++) jack[i].store(engine.jackLevel(i), std::memory_order_relaxed);
     midiLed.store(midiLed.load(std::memory_order_relaxed) * 0.85f, std::memory_order_relaxed);
     meter.store(juce::jmax(buffer.getMagnitude(0, 0, n), meter.load() * 0.8f), std::memory_order_relaxed);
+}
+
+/* --------------------------------------------------------------- the pattern into the DAW --- */
+bool UbootProcessor::dragTake(swtd::drag::Take &t, bool audio)
+{
+    Program p = currentProgram();
+    static const double DIV[NCLOCK] = {0.0, 1.0, 0.5, 0.25, 0.125, 1.0 / 3.0, 1.0 / 6.0};
+    double bpm = hostBpm.load();
+    if (bpm < 20.0 || bpm > 999.0) bpm = 120.0;
+    if (p.p[P_CLOCK] == CK_INT) {
+        /* its own TEMPO: a pulse a quarter, a fast one an eighth or a sixteenth, so the notes lie on the DAW's grid */
+        bpm = tempoBpm(p.p[P_TEMPO] * 0.001f);
+        const int k = bpm <= 200.0 ? 0 : bpm <= 400.0 ? 1 : 2;
+        bpm /= (double)(1 << k);
+        p.p[P_CLOCK] = (int16_t)(CK_HOST_4 + k);
+    }
+    const double pulse = DIV[juce::jlimit(1, NCLOCK - 1, (int)p.p[P_CLOCK])];
+    const auto pass = Engine::passOf(p, (int)std::lround(4.0 / pulse), (int)std::lround(64.0 / pulse));
+    if (pass.pulses <= 0) return false;
+
+    t.sampleRate = getSampleRate() > 8000.0 ? getSampleRate() : 48000.0;
+    t.bpm = bpm;
+    t.beats = pass.pulses * pulse;
+    t.name = programName();
+    t.channel = 1;
+    auto e = std::make_unique<Engine>();
+    /* (only the notes: the engine at a low rate, it is there at once) */
+    const double rate = audio ? t.sampleRate : 12000.0;
+    e->prepare(rate);
+    e->setProgram(p);
+    e->setFinish(apvts.getRawParameterValue("finish")->load() > 0.5f);
+    e->host(true, 0.0, bpm);
+    {   /* the keyboard where it stands now (while it runs a key only transposes) */
+        const int key = 60 + (int)std::lround(12.0f * keyOct.load());
+        e->noteOn(key, 0.8f);
+        e->noteOff(key);
+    }
+    std::vector<Engine::Hit> hits;
+    e->logHits(&hits);
+    const long long len = std::max(1LL, (long long)std::llround(t.beats * 60.0 / bpm * rate));
+    /* a pattern that comes round is taken the second time: the tails of its end ring on into its start */
+    const long long from = pass.whole ? len : 0;
+    std::vector<float> l(512), r(512);
+    if (audio) t.audio.setSize(2, (int)len);
+    for (long long at = 0; at < from + len;) {
+        const int n = (int)std::min(512LL, (at < from ? from : from + len) - at);
+        const bool keep = audio && at >= from;
+        e->host(true, (double)at * bpm / 60.0 / rate, bpm);
+        e->render(keep ? t.audio.getWritePointer(0, (int)(at - from)) : l.data(), keep ? t.audio.getWritePointer(1, (int)(at - from)) : r.data(), n);
+        at += n;
+    }
+    if (audio) return t.audio.getMagnitude(0, (int)len) > 1.0e-4f;
+
+    /* the notes: as long as the envelope is heard, at most to the next hit */
+    const bool held = p.p[P_EG] != EG_ON;
+    const double ring = std::max(0.06, 0.001 * (attackMs(p.p[P_VCA_ATK] * 0.001f) + decayMs(p.p[P_VCA_DEC] * 0.001f) / 3.0)) * bpm / 60.0;
+    const double spb = bpm / 60.0 / rate;
+    std::vector<std::pair<double, const Engine::Hit *>> in;
+    for (auto &h : hits)
+        if (h.at >= from - 8 && h.at < from + len - 8) {
+            double b = std::max(0.0, (double)(h.at - from) * spb);
+            const double grid = std::round(b / pulse) * pulse;
+            in.push_back({std::abs(b - grid) * 60.0 / bpm < 0.002 ? grid : b, &h});
+        }
+    for (size_t i = 0; i < in.size(); i++) {
+        const double gap = (i + 1 < in.size() ? in[i + 1].first : t.beats) - in[i].first;
+        for (int k = 0; k < in[i].second->n; k++)
+            t.notes.push_back({in[i].first, in[i].second->note[k], in[i].second->vel[k], held ? gap : std::min(gap, ring), 0});
+    }
+    return !t.notes.empty();
 }
 
 /* ------------------------------------------------------------------------------ state --- */
